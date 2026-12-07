@@ -115,12 +115,42 @@ object WebViewHolder {
                 return Math.round(window.innerHeight / getZoomFactor());
             }
 
-            // Always resolve the 3 top-level flex columns directly from #main-tab / nav
-            function findLayoutColumns() {
-                var nav = document.querySelector('#main-tab, nav[class*="nav"]');
-                var sb = nav ? nav.nextElementSibling : document.querySelector('#sidebarNav');
-                var chatPane = sb ? sb.nextElementSibling : document.querySelector('#chatViewContainer, main');
-                return { nav: nav, sb: sb, chatPane: chatPane };
+            function findLeftRail() {
+                return document.querySelector('#main-tab, nav[class*="nav"]');
+            }
+
+            // Walk up from an anchor inside the left sidebar while element width stays <= 450px
+            function findSidebarColumn() {
+                var sb = document.querySelector('#sidebarNav');
+                if (sb) return sb;
+
+                var anchor = document.querySelector('#conversationListId');
+                if (!anchor) {
+                    var candidates = document.querySelectorAll('div, span');
+                    for (var i = 0; i < candidates.length; i++) {
+                        var t = candidates[i].textContent;
+                        if (t === 'Danh sách bạn bè' || t === 'Danh sách nhóm và cộng đồng') {
+                            anchor = candidates[i];
+                            break;
+                        }
+                    }
+                }
+                if (!anchor) return null;
+
+                var cur = anchor;
+                var best = anchor;
+                var z = getZoomFactor();
+                while (cur && cur.parentElement && cur.parentElement !== document.body) {
+                    var rect = cur.getBoundingClientRect();
+                    var w = rect.width / z;
+                    var h = rect.height / z;
+                    if (w > 460) break;
+                    if (w >= 200 && h >= 300) {
+                        best = cur;
+                    }
+                    cur = cur.parentElement;
+                }
+                return best;
             }
 
             function ensureBackButton() {
@@ -140,17 +170,11 @@ object WebViewHolder {
                 if (!document.body) return;
                 ensureBackButton();
                 document.body.classList.add('__giano_in_chat');
-                var ew = getEffectiveWidth();
-                var cols = findLayoutColumns();
-                if (cols.nav) cols.nav.style.setProperty('display', 'none', 'important');
-                if (cols.sb) cols.sb.style.setProperty('display', 'none', 'important');
-                if (cols.chatPane) {
-                    cols.chatPane.style.setProperty('display', 'flex', 'important');
-                    cols.chatPane.style.setProperty('width', ew + 'px', 'important');
-                    cols.chatPane.style.setProperty('max-width', ew + 'px', 'important');
-                    cols.chatPane.style.setProperty('min-width', '0', 'important');
-                    cols.chatPane.style.setProperty('flex', '1 1 ' + ew + 'px', 'important');
-                }
+                var nav = findLeftRail();
+                var sb = findSidebarColumn();
+                if (nav) nav.style.setProperty('display', 'none', 'important');
+                if (sb) sb.style.setProperty('display', 'none', 'important');
+                syncLayoutSizes();
             }
 
             function exitDetailMode() {
@@ -158,6 +182,10 @@ object WebViewHolder {
                 document.body.classList.remove('__giano_in_chat');
                 var active = document.activeElement;
                 if (active && active.blur) active.blur();
+                var nav = findLeftRail();
+                var sb = findSidebarColumn();
+                if (nav) nav.style.removeProperty('display');
+                if (sb) sb.style.removeProperty('display');
                 syncLayoutSizes();
             }
 
@@ -191,33 +219,31 @@ object WebViewHolder {
                         appRoot.style.setProperty('height', eh + 'px', 'important');
                     }
 
-                    var cols = findLayoutColumns();
-                    if (document.body && document.body.classList.contains('__giano_in_chat')) {
-                        if (cols.chatPane) {
-                            cols.chatPane.style.setProperty('display', 'flex', 'important');
-                            cols.chatPane.style.setProperty('width', ew + 'px', 'important');
-                            cols.chatPane.style.setProperty('max-width', ew + 'px', 'important');
-                            cols.chatPane.style.setProperty('flex', '1 1 ' + ew + 'px', 'important');
-                        }
-                        return;
-                    }
+                    var nav = findLeftRail();
+                    var sb = findSidebarColumn();
+                    var inDetail = document.body && document.body.classList.contains('__giano_in_chat');
 
-                    if (cols.chatPane) {
-                        cols.chatPane.style.setProperty('display', 'none', 'important');
-                        cols.chatPane.style.removeProperty('width');
-                        cols.chatPane.style.removeProperty('flex');
-                    }
-                    if (cols.nav) {
-                        cols.nav.style.removeProperty('display');
-                    }
-                    if (cols.sb) {
-                        cols.sb.style.removeProperty('display');
-                        var navW = cols.nav ? (cols.nav.getBoundingClientRect().width / getZoomFactor() || 52) : 52;
-                        var sbW = Math.max(200, ew - navW);
-                        cols.sb.style.setProperty('width', sbW + 'px', 'important');
-                        cols.sb.style.setProperty('max-width', 'none', 'important');
-                        cols.sb.style.setProperty('min-width', '0', 'important');
-                        cols.sb.style.setProperty('flex', '1 1 auto', 'important');
+                    if (inDetail) {
+                        if (nav) nav.style.setProperty('display', 'none', 'important');
+                        if (sb) sb.style.setProperty('display', 'none', 'important');
+                        var detailPane = sb ? sb.nextElementSibling : document.querySelector('#chatViewContainer, main');
+                        if (detailPane) {
+                            detailPane.style.setProperty('width', ew + 'px', 'important');
+                            detailPane.style.setProperty('max-width', ew + 'px', 'important');
+                            detailPane.style.setProperty('min-width', '0', 'important');
+                            detailPane.style.setProperty('flex', '1 1 ' + ew + 'px', 'important');
+                        }
+                    } else {
+                        if (nav) nav.style.removeProperty('display');
+                        if (sb) {
+                            sb.style.removeProperty('display');
+                            var navW = nav ? (nav.getBoundingClientRect().width / getZoomFactor() || 52) : 52;
+                            var sbW = Math.max(200, ew - navW);
+                            sb.style.setProperty('width', sbW + 'px', 'important');
+                            sb.style.setProperty('max-width', sbW + 'px', 'important');
+                            sb.style.setProperty('min-width', sbW + 'px', 'important');
+                            sb.style.setProperty('flex', '0 0 ' + sbW + 'px', 'important');
+                        }
                     }
                 } catch (e) {}
             }
@@ -238,22 +264,19 @@ object WebViewHolder {
                     var target = e.target;
                     if (!target || target.id === '__giano_back_btn') return;
 
-                    var inMainRail = target.closest('#main-tab, nav[class*="nav"]');
-                    if (inMainRail) {
-                        setTimeout(exitDetailMode, 120);
+                    var nav = findLeftRail();
+                    if (nav && nav.contains(target)) {
+                        setTimeout(exitDetailMode, 150);
                         return;
                     }
 
-                    var cols = findLayoutColumns();
-                    if (cols.sb && cols.sb.contains(target)) {
-                        var inSearchBox = target.closest('input, textarea, [id*="search-input"], [class*="tabs"], [class*="filter"]');
-                        if (inSearchBox) return;
+                    var sb = findSidebarColumn();
+                    if (sb && sb.contains(target)) {
+                        var inIgnore = target.closest('input, textarea, [id*="search-input"], [class*="tabs"], [class*="filter"]');
+                        if (inIgnore) return;
 
                         setTimeout(function() {
-                            var c = findLayoutColumns();
-                            if (c.chatPane && c.chatPane.children.length > 0) {
-                                enterDetailMode();
-                            }
+                            enterDetailMode();
                         }, 160);
                     }
                 }, true);
@@ -338,10 +361,6 @@ object WebViewHolder {
                             }
                             body.__giano_in_chat #__giano_back_btn {
                                 display: block;
-                            }
-                            body.__giano_in_chat #main-tab,
-                            body.__giano_in_chat nav[class*="nav"] {
-                                display: none !important;
                             }
                             body.__giano_in_chat header,
                             body.__giano_in_chat [id*="header"] {
