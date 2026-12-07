@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import java.util.concurrent.atomic.AtomicInteger
@@ -56,8 +57,12 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val largeIcon = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+
         return NotificationCompat.Builder(context, CHANNEL_SERVICE_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_giano)
+            .setLargeIcon(largeIcon)
+            .setColor(0xFF0068FF.toInt())
             .setContentTitle("Gia Nô đang chạy ngầm")
             .setContentText("Đang lắng nghe tin nhắn mới...")
             .setOngoing(true)
@@ -80,11 +85,14 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val largeIcon = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
         val safeTitle = title.ifBlank { "Gia Nô" }
         val safeBody = body.ifBlank { "Bạn có tin nhắn mới" }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGE_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_giano)
+            .setLargeIcon(largeIcon)
+            .setColor(0xFF0068FF.toInt())
             .setContentTitle(safeTitle)
             .setContentText(safeBody)
             .setStyle(NotificationCompat.BigTextStyle().bigText(safeBody))
