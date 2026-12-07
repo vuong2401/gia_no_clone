@@ -1,4 +1,4 @@
-name: Build Zalo Web Companion APK
+name: Build Gia No APK
 
 on:
   push:
@@ -27,17 +27,20 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+        run: |
+          V_CODE=${{ github.run_number }}
+          V_NAME="1.$((V_CODE - 1))"
+          gradle assembleDebug -PversionCode=$V_CODE -PversionName=$V_NAME --no-daemon
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: ZaloWebCompanion-debug
+          name: GiaNo-APK-v1.${{ github.run_number }}
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish Public Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Zalo Web Companion v1.0.${{ github.run_number }}
+          tag_name: v1.${{ github.run_number }}
+          name: Gia Nô v1.${{ github.run_number }}
           files: app/build/outputs/apk/debug/app-debug.apk
