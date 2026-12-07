@@ -107,57 +107,6 @@ object WebViewHolder {
                 return window.__gianoZoomFactor || 1.0;
             }
 
-            function getEffectiveWidth() {
-                return Math.round(window.innerWidth / getZoomFactor());
-            }
-
-            function getEffectiveHeight() {
-                return Math.round(window.innerHeight / getZoomFactor());
-            }
-
-            function findLeftRail() {
-                return document.querySelector('#main-tab, nav[class*="nav"]');
-            }
-
-            // Always walk up to the sidebar column that actually has a right-side sibling (detailPane)
-            function findSidebarAndDetail() {
-                var anchor = document.querySelector('#conversationListId, #sidebarNav');
-                if (!anchor) {
-                    var candidates = document.querySelectorAll('div, span');
-                    for (var i = 0; i < candidates.length; i++) {
-                        var t = candidates[i].textContent;
-                        if (t === 'Danh sách bạn bè' || t === 'Danh sách nhóm và cộng đồng') {
-                            anchor = candidates[i];
-                            break;
-                        }
-                    }
-                }
-                if (!anchor) {
-                    return { sb: null, detail: document.querySelector('#chatViewContainer, #chatView, main') };
-                }
-
-                var cur = anchor;
-                var bestSb = null;
-                var z = getZoomFactor();
-                while (cur && cur.parentElement && cur.parentElement !== document.body) {
-                    var rect = cur.getBoundingClientRect();
-                    var w = rect.width / z;
-                    if (w > 460) break;
-                    if (cur.nextElementSibling && w >= 180) {
-                        bestSb = cur;
-                    }
-                    cur = cur.parentElement;
-                }
-
-                if (!bestSb) {
-                    bestSb = document.querySelector('#sidebarNav') || anchor;
-                }
-                var detail = (bestSb && bestSb.nextElementSibling)
-                    ? bestSb.nextElementSibling
-                    : document.querySelector('#chatViewContainer, #chatView, main');
-                return { sb: bestSb, detail: detail };
-            }
-
             function ensureBackButton() {
                 if (!document.body || document.getElementById('__giano_back_btn')) return;
                 var btn = document.createElement('button');
@@ -166,87 +115,93 @@ object WebViewHolder {
                 btn.setAttribute('aria-label', 'Quay lại');
                 btn.addEventListener('click', function(e) {
                     e.stopPropagation();
-                    exitDetailMode();
+                    exitChatMode();
                 });
                 document.body.appendChild(btn);
             }
 
-            function enterDetailMode() {
+            function enterChatMode() {
                 if (!document.body) return;
                 ensureBackButton();
                 document.body.classList.add('__giano_in_chat');
-                syncLayoutSizes();
+                applyLayout();
             }
 
-            function exitDetailMode() {
+            function exitChatMode() {
                 if (!document.body) return;
                 document.body.classList.remove('__giano_in_chat');
                 var active = document.activeElement;
                 if (active && active.blur) active.blur();
-                syncLayoutSizes();
+                applyLayout();
             }
 
             window.__gianoExitChat = function() {
                 if (document.body && document.body.classList.contains('__giano_in_chat')) {
-                    exitDetailMode();
+                    exitChatMode();
                     return true;
                 }
                 return false;
             };
 
-            function syncLayoutSizes() {
+            function applyLayout() {
                 try {
                     if (location.hostname.indexOf('id.zalo.me') !== -1) return;
-                    var ew = getEffectiveWidth();
-                    var eh = getEffectiveHeight();
+                    var z = getZoomFactor();
+                    var ew = Math.round(window.innerWidth / z);
+                    var eh = Math.round(window.innerHeight / z);
 
-                    document.documentElement.style.setProperty('width', ew + 'px', 'important');
-                    document.documentElement.style.setProperty('max-width', ew + 'px', 'important');
-                    document.documentElement.style.setProperty('height', eh + 'px', 'important');
-                    if (document.body) {
-                        document.body.style.setProperty('width', ew + 'px', 'important');
-                        document.body.style.setProperty('max-width', ew + 'px', 'important');
-                        document.body.style.setProperty('height', eh + 'px', 'important');
+                    if (z !== 1.0) {
+                        document.documentElement.style.setProperty('width', ew + 'px', 'important');
+                        document.documentElement.style.setProperty('height', eh + 'px', 'important');
+                        if (document.body) {
+                            document.body.style.setProperty('width', ew + 'px', 'important');
+                            document.body.style.setProperty('height', eh + 'px', 'important');
+                        }
+                    } else {
+                        document.documentElement.style.removeProperty('width');
+                        document.documentElement.style.removeProperty('height');
+                        if (document.body) {
+                            document.body.style.removeProperty('width');
+                            document.body.style.removeProperty('height');
+                        }
                     }
 
-                    var appRoot = document.querySelector('#app, #root, #container, .main-layout');
-                    if (appRoot) {
-                        appRoot.style.setProperty('width', ew + 'px', 'important');
-                        appRoot.style.setProperty('max-width', ew + 'px', 'important');
-                        appRoot.style.setProperty('height', eh + 'px', 'important');
-                    }
+                    var nav = document.querySelector('#main-tab');
+                    var sb = document.querySelector('#sidebarNav');
+                    var chatPane = document.querySelector('#chatViewContainer, main');
+                    var inChat = document.body && document.body.classList.contains('__giano_in_chat');
 
-                    var nav = findLeftRail();
-                    var cols = findSidebarAndDetail();
-                    var sb = cols.sb;
-                    var detailPane = cols.detail;
-                    var inDetail = document.body && document.body.classList.contains('__giano_in_chat');
-
-                    if (inDetail) {
+                    if (inChat) {
                         if (nav) nav.style.setProperty('display', 'none', 'important');
                         if (sb) sb.style.setProperty('display', 'none', 'important');
-                        if (detailPane) {
-                            detailPane.style.removeProperty('overflow');
-                            detailPane.style.setProperty('width', ew + 'px', 'important');
-                            detailPane.style.setProperty('max-width', ew + 'px', 'important');
-                            detailPane.style.setProperty('min-width', ew + 'px', 'important');
-                            detailPane.style.setProperty('flex', '1 1 100%', 'important');
+                        if (chatPane) {
+                            chatPane.style.removeProperty('overflow');
+                            chatPane.style.setProperty('width', '100%', 'important');
+                            chatPane.style.setProperty('max-width', '100%', 'important');
+                            chatPane.style.setProperty('min-width', '0', 'important');
+                            chatPane.style.setProperty('flex', '1 1 100%', 'important');
                         }
                     } else {
                         if (nav) nav.style.removeProperty('display');
-                        if (detailPane) {
-                            detailPane.style.setProperty('width', '0px', 'important');
-                            detailPane.style.setProperty('min-width', '0px', 'important');
-                            detailPane.style.setProperty('max-width', '0px', 'important');
-                            detailPane.style.setProperty('flex', '0 0 0px', 'important');
-                            detailPane.style.setProperty('overflow', 'hidden', 'important');
-                        }
                         if (sb) {
                             sb.style.removeProperty('display');
+                            sb.style.setProperty('flex', '1 1 0%', 'important');
                             sb.style.setProperty('width', 'auto', 'important');
                             sb.style.setProperty('max-width', 'none', 'important');
                             sb.style.setProperty('min-width', '0', 'important');
-                            sb.style.setProperty('flex', '1 1 0%', 'important');
+                        }
+                        if (chatPane && document.querySelector('#conversationListId')) {
+                            chatPane.style.setProperty('width', '0px', 'important');
+                            chatPane.style.setProperty('min-width', '0px', 'important');
+                            chatPane.style.setProperty('max-width', '0px', 'important');
+                            chatPane.style.setProperty('flex', '0 0 0px', 'important');
+                            chatPane.style.setProperty('overflow', 'hidden', 'important');
+                        } else if (chatPane) {
+                            chatPane.style.removeProperty('width');
+                            chatPane.style.removeProperty('min-width');
+                            chatPane.style.removeProperty('max-width');
+                            chatPane.style.removeProperty('flex');
+                            chatPane.style.removeProperty('overflow');
                         }
                     }
                 } catch (e) {}
@@ -254,10 +209,9 @@ object WebViewHolder {
 
             window.__gianoApplyZoom = function(percent) {
                 var z = percent / 100.0;
-                window.__gianoManualZoom = true;
                 window.__gianoZoomFactor = z;
                 document.documentElement.style.zoom = String(z);
-                syncLayoutSizes();
+                applyLayout();
             };
 
             function setupTapDetection() {
@@ -268,19 +222,18 @@ object WebViewHolder {
                     var target = e.target;
                     if (!target || target.id === '__giano_back_btn') return;
 
-                    var nav = findLeftRail();
+                    var nav = document.querySelector('#main-tab');
                     if (nav && nav.contains(target)) {
-                        setTimeout(exitDetailMode, 150);
+                        setTimeout(exitChatMode, 150);
                         return;
                     }
 
-                    var cols = findSidebarAndDetail();
-                    if (cols.sb && cols.sb.contains(target)) {
-                        var inIgnore = target.closest('input, textarea, [id*="search-input"], [class*="tabs"], [class*="filter"]');
-                        if (inIgnore) return;
-
+                    var inConvList = target.closest('#conversationListId, .conv-item, [id*="search-result"], [data-id*="conv"]');
+                    if (inConvList) {
                         setTimeout(function() {
-                            enterDetailMode();
+                            if (document.querySelector('#richInput, #chatInput, #messageView')) {
+                                enterChatMode();
+                            }
                         }, 160);
                     }
                 }, true);
@@ -334,6 +287,8 @@ object WebViewHolder {
                     } else {
                         style.textContent = `
                             html, body {
+                                width: 100% !important;
+                                height: 100% !important;
                                 margin: 0 !important;
                                 padding: 0 !important;
                                 overflow-x: hidden !important;
@@ -371,7 +326,7 @@ object WebViewHolder {
                                 padding-left: 46px !important;
                             }
                             @media (max-width: 900px) {
-                                #main-tab, nav[class*="nav"] {
+                                #main-tab {
                                     width: 52px !important;
                                     min-width: 52px !important;
                                     flex: 0 0 52px !important;
@@ -391,7 +346,7 @@ object WebViewHolder {
                             document.documentElement.style.zoom = (iw / sw).toFixed(3);
                         }
                     } else {
-                        syncLayoutSizes();
+                        applyLayout();
                     }
                 }, 400);
             }
