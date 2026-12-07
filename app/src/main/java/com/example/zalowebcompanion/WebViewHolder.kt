@@ -103,21 +103,58 @@ object WebViewHolder {
             }
 
             function ensureViewportAndCss() {
-                if (document.head) {
-                    var vp = document.querySelector('meta[name="viewport"]');
-                    if (!vp) {
-                        vp = document.createElement('meta');
-                        vp.name = 'viewport';
-                        document.head.appendChild(vp);
-                    }
-                    vp.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
+                if (!document.head) return;
 
-                    if (!document.getElementById('__giano_mobile_css')) {
-                        var style = document.createElement('style');
-                        style.id = '__giano_mobile_css';
+                var vp = document.querySelector('meta[name="viewport"]');
+                if (!vp) {
+                    vp = document.createElement('meta');
+                    vp.name = 'viewport';
+                    document.head.appendChild(vp);
+                }
+                vp.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
+
+                var isLoginPage = location.hostname.indexOf('id.zalo.me') !== -1;
+
+                if (!document.getElementById('__giano_mobile_css')) {
+                    var style = document.createElement('style');
+                    style.id = '__giano_mobile_css';
+                    if (isLoginPage) {
                         style.textContent = `
                             html, body {
+                                width: 100vw !important;
+                                max-width: 100vw !important;
+                                min-width: 0 !important;
+                                margin: 0 !important;
+                                padding: 0 !important;
+                                overflow-x: hidden !important;
+                                background-color: #E8F3FF !important;
+                            }
+                            .wrapper-page, .zLogin-layout, .body, .content, .card, .qr-container {
                                 width: 100% !important;
+                                max-width: calc(100vw - 24px) !important;
+                                min-width: 0 !important;
+                                box-sizing: border-box !important;
+                                margin-left: auto !important;
+                                margin-right: auto !important;
+                            }
+                            .body, .content, .card {
+                                padding-left: 12px !important;
+                                padding-right: 12px !important;
+                            }
+                            .tips, .banner, [class*="download-pc"], [class*="pc-banner"] {
+                                max-width: 100% !important;
+                                box-sizing: border-box !important;
+                            }
+                            ::-webkit-scrollbar {
+                                width: 0px !important;
+                                height: 0px !important;
+                                display: none !important;
+                            }
+                        `;
+                    } else {
+                        style.textContent = `
+                            html, body {
+                                width: 100vw !important;
                                 max-width: 100vw !important;
                                 min-width: 0 !important;
                                 margin: 0 !important;
@@ -128,7 +165,7 @@ object WebViewHolder {
                                 -webkit-tap-highlight-color: transparent !important;
                             }
                             #app, #root, #container, .main-layout {
-                                width: 100% !important;
+                                width: 100vw !important;
                                 max-width: 100vw !important;
                                 min-width: 0 !important;
                             }
@@ -137,16 +174,48 @@ object WebViewHolder {
                                 height: 0px !important;
                                 display: none !important;
                             }
-                            @media (max-width: 600px) {
+                            @media (max-width: 768px) {
                                 #main-tab, nav[class*="nav"] {
                                     width: 52px !important;
                                     min-width: 52px !important;
+                                    flex: 0 0 52px !important;
+                                }
+                                #sidebarNav, #conversationListId, aside, div[id*="sidebar"] {
+                                    flex: 1 1 auto !important;
+                                    width: auto !important;
+                                    max-width: none !important;
+                                    min-width: 0 !important;
                                 }
                             }
                         `;
-                        document.head.appendChild(style);
                     }
+                    document.head.appendChild(style);
                 }
+
+                // Auto-fit width if any element still overflows horizontally
+                setTimeout(function() {
+                    try {
+                        if (window.__gianoManualZoom) return;
+                        if (isLoginPage) {
+                            var sw = document.documentElement.scrollWidth;
+                            var iw = window.innerWidth;
+                            if (sw > iw + 2) {
+                                document.documentElement.style.zoom = (iw / sw).toFixed(3);
+                            }
+                        } else {
+                            var nav = document.querySelector('#main-tab, nav[class*="nav"]');
+                            var sb = document.querySelector('#sidebarNav, #conversationListId, aside, div[id*="sidebar"]');
+                            if (nav && sb) {
+                                var totalW = nav.getBoundingClientRect().width + sb.getBoundingClientRect().width;
+                                var vw = window.innerWidth;
+                                if (totalW > 100 && totalW < vw - 2) {
+                                    sb.style.setProperty('width', (vw - nav.getBoundingClientRect().width) + 'px', 'important');
+                                    sb.style.setProperty('max-width', 'none', 'important');
+                                }
+                            }
+                        }
+                    } catch (e) {}
+                }, 400);
             }
 
             if (document.readyState === 'loading') {
@@ -296,7 +365,7 @@ object WebViewHolder {
     fun setCssZoom(percent: Int) {
         val factor = percent / 100.0
         webView?.evaluateJavascript(
-            "document.documentElement.style.zoom = '$factor';",
+            "window.__gianoManualZoom = true; document.documentElement.style.zoom = '$factor';",
             null
         )
     }
