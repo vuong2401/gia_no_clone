@@ -107,6 +107,52 @@ object WebViewHolder {
                 return window.__gianoZoomFactor || 1.0;
             }
 
+            function findContactsPair() {
+                var nodes = document.querySelectorAll('div, span');
+                var anchor = null;
+                for (var i = 0; i < nodes.length; i++) {
+                    var t = nodes[i].textContent;
+                    if (t === 'Danh sách bạn bè' || t === 'Danh sách nhóm và cộng đồng') {
+                        var r = nodes[i].getBoundingClientRect();
+                        if (r.left < 180) {
+                            anchor = nodes[i];
+                            break;
+                        }
+                    }
+                }
+                if (!anchor) return null;
+
+                var cur = anchor;
+                while (cur && cur.parentElement && cur.parentElement !== document.body) {
+                    var sib = cur.nextElementSibling;
+                    if (sib) {
+                        var cr = cur.getBoundingClientRect();
+                        var sr = sib.getBoundingClientRect();
+                        if (sr.left > cr.left + 50 && sr.height > 200) {
+                            return { sb: cur, detail: sib };
+                        }
+                    }
+                    cur = cur.parentElement;
+                }
+                return null;
+            }
+
+            function getActiveColumns() {
+                var nav = document.querySelector('#main-tab');
+                if (document.querySelector('#conversationListId')) {
+                    var sb = document.querySelector('#sidebarNav');
+                    var chatPane = document.querySelector('#chatViewContainer, main') || (sb ? sb.nextElementSibling : null);
+                    return { nav: nav, sb: sb, detail: chatPane, isContacts: false };
+                }
+                var pair = findContactsPair();
+                if (pair) {
+                    return { nav: nav, sb: pair.sb, detail: pair.detail, isContacts: true };
+                }
+                var sbFallback = document.querySelector('#sidebarNav');
+                var detailFallback = document.querySelector('#chatViewContainer, main') || (sbFallback ? sbFallback.nextElementSibling : null);
+                return { nav: nav, sb: sbFallback, detail: detailFallback, isContacts: false };
+            }
+
             function ensureBackButton() {
                 if (!document.body || document.getElementById('__giano_back_btn')) return;
                 var btn = document.createElement('button');
@@ -166,9 +212,10 @@ object WebViewHolder {
                         }
                     }
 
-                    var nav = document.querySelector('#main-tab');
-                    var sb = document.querySelector('#sidebarNav');
-                    var chatPane = document.querySelector('#chatViewContainer, main') || (sb ? sb.nextElementSibling : null);
+                    var cols = getActiveColumns();
+                    var nav = cols.nav;
+                    var sb = cols.sb;
+                    var chatPane = cols.detail;
                     var inChat = document.body && document.body.classList.contains('__giano_in_chat');
 
                     if (inChat) {
@@ -216,13 +263,22 @@ object WebViewHolder {
                     var target = e.target;
                     if (!target || target.id === '__giano_back_btn') return;
 
+                    if (document.body && document.body.classList.contains('__giano_in_chat')) {
+                        var inHeader = target.closest('header, [id*="header"], [class*="header"]');
+                        if (inHeader && e.clientX < 120 * getZoomFactor() && e.clientY < 80 * getZoomFactor()) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            exitChatMode();
+                            return;
+                        }
+                    }
+
                     var nav = document.querySelector('#main-tab');
                     if (nav && nav.contains(target)) {
-                        setTimeout(exitChatMode, 150);
+                        setTimeout(exitChatMode, 200);
                         return;
                     }
 
-                    // Chat tab: tapping a conversation item
                     var inConvList = target.closest('#conversationListId, .conv-item, [id*="search-result"], [data-id*="conv"]');
                     if (inConvList) {
                         setTimeout(function() {
@@ -233,16 +289,12 @@ object WebViewHolder {
                         return;
                     }
 
-                    // Contacts tab: tapping a Contacts sub-menu item inside #sidebarNav
-                    var sb = document.querySelector('#sidebarNav');
-                    if (sb && sb.contains(target) && !document.querySelector('#conversationListId')) {
+                    var cols = getActiveColumns();
+                    if (cols.isContacts && cols.sb && cols.sb.contains(target)) {
                         var inInput = target.closest('input, textarea, [id*="search-input"]');
                         if (inInput) return;
                         setTimeout(function() {
-                            var chatPane = document.querySelector('#chatViewContainer, main') || (sb ? sb.nextElementSibling : null);
-                            if (chatPane && chatPane.children.length > 0) {
-                                enterChatMode();
-                            }
+                            enterChatMode();
                         }, 160);
                     }
                 }, true);
