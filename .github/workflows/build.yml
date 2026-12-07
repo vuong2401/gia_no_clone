@@ -30,17 +30,21 @@ jobs:
         run: |
           V_CODE=${{ github.run_number }}
           V_NAME="1.$((V_CODE - 1))"
+          APK_NAME="gia_no_${V_NAME}.apk"
+          echo "V_NAME=$V_NAME" >> $GITHUB_ENV
+          echo "APK_NAME=$APK_NAME" >> $GITHUB_ENV
           gradle assembleDebug -PversionCode=$V_CODE -PversionName=$V_NAME --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/apk/debug/${APK_NAME}"
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: GiaNo-APK-v1.${{ github.run_number }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: gia_no_${{ env.V_NAME }}
+          path: app/build/outputs/apk/debug/${{ env.APK_NAME }}
 
       - name: Publish Public Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.${{ github.run_number }}
-          name: Gia Nô v1.${{ github.run_number }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: v${{ env.V_NAME }}
+          name: Gia Nô v${{ env.V_NAME }}
+          files: app/build/outputs/apk/debug/${{ env.APK_NAME }}
