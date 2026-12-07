@@ -115,22 +115,10 @@ object WebViewHolder {
                 return Math.round(window.innerHeight / getZoomFactor());
             }
 
+            // Always resolve the 3 top-level flex columns directly from #main-tab / nav
             function findLayoutColumns() {
                 var nav = document.querySelector('#main-tab, nav[class*="nav"]');
-                var sb = document.querySelector('#sidebarNav');
-                if (!sb) {
-                    var conv = document.querySelector('#conversationListId, [class*="contact-list"], [class*="sidebar"]');
-                    if (conv) {
-                        var p = conv;
-                        while (p && p.parentElement && p.parentElement !== document.body) {
-                            if (p.nextElementSibling && p.parentElement.children.length >= 2) {
-                                sb = p;
-                                break;
-                            }
-                            p = p.parentElement;
-                        }
-                    }
-                }
+                var sb = nav ? nav.nextElementSibling : document.querySelector('#sidebarNav');
                 var chatPane = sb ? sb.nextElementSibling : document.querySelector('#chatViewContainer, main');
                 return { nav: nav, sb: sb, chatPane: chatPane };
             }
@@ -250,14 +238,12 @@ object WebViewHolder {
                     var target = e.target;
                     if (!target || target.id === '__giano_back_btn') return;
 
-                    // Switching main left-rail tabs (Chat / Contacts / Cloud) -> return to list view
                     var inMainRail = target.closest('#main-tab, nav[class*="nav"]');
                     if (inMainRail) {
                         setTimeout(exitDetailMode, 120);
                         return;
                     }
 
-                    // Tapping a conversation or a Contacts sub-menu item -> open right pane full-screen
                     var cols = findLayoutColumns();
                     if (cols.sb && cols.sb.contains(target)) {
                         var inSearchBox = target.closest('input, textarea, [id*="search-input"], [class*="tabs"], [class*="filter"]');
@@ -339,14 +325,14 @@ object WebViewHolder {
                                 top: 10px;
                                 left: 8px;
                                 z-index: 99999;
-                                width: 36px;
-                                height: 36px;
+                                width: 34px;
+                                height: 34px;
                                 border-radius: 50%;
                                 border: none;
-                                background: rgba(0, 104, 255, 0.9);
+                                background: rgba(0, 104, 255, 0.92);
                                 color: #ffffff;
-                                font-size: 20px;
-                                line-height: 36px;
+                                font-size: 18px;
+                                line-height: 34px;
                                 text-align: center;
                                 box-shadow: 0 2px 6px rgba(0,0,0,0.3);
                             }
@@ -354,14 +340,12 @@ object WebViewHolder {
                                 display: block;
                             }
                             body.__giano_in_chat #main-tab,
-                            body.__giano_in_chat nav[class*="nav"],
-                            body.__giano_in_chat #sidebarNav,
-                            body.__giano_in_chat aside {
+                            body.__giano_in_chat nav[class*="nav"] {
                                 display: none !important;
                             }
                             body.__giano_in_chat header,
                             body.__giano_in_chat [id*="header"] {
-                                padding-left: 48px !important;
+                                padding-left: 46px !important;
                             }
                             @media (max-width: 900px) {
                                 #main-tab, nav[class*="nav"] {
