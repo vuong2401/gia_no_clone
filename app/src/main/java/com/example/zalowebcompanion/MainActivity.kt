@@ -61,7 +61,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Ensure content respects status bar (camera notch) & navigation bar on Android 15/16
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = 0xFF18191D.toInt()
         window.navigationBarColor = 0xFF18191D.toInt()
@@ -94,7 +93,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Dark loading overlay so initial load never flashes bright white
         loadingOverlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -173,11 +171,7 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                val wv = webView
-                if (wv != null && wv.canGoBack()) {
-                    wv.goBack()
-                } else {
-                    WebViewHolder.dispatchEscapeKey()
+                WebViewHolder.handleBack {
                     moveTaskToBack(true)
                 }
             }

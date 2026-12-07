@@ -102,6 +102,106 @@ object WebViewHolder {
                 } catch (e) {}
             }
 
+            function findLayoutColumns() {
+                var nav = document.querySelector('#main-tab, nav[class*="nav"]');
+                var sb = document.querySelector('#sidebarNav');
+                if (!sb) {
+                    var conv = document.querySelector('#conversationListId');
+                    if (conv) {
+                        var p = conv.parentElement;
+                        while (p && p.parentElement && p.parentElement !== document.body) {
+                            if (p.nextElementSibling && p.parentElement.children.length >= 2) {
+                                sb = p;
+                                break;
+                            }
+                            p = p.parentElement;
+                        }
+                    }
+                }
+                var chatPane = sb ? sb.nextElementSibling : document.querySelector('#chatViewContainer, main');
+                return { nav: nav, sb: sb, chatPane: chatPane };
+            }
+
+            function ensureBackButton() {
+                if (!document.body || document.getElementById('__giano_back_btn')) return;
+                var btn = document.createElement('button');
+                btn.id = '__giano_back_btn';
+                btn.innerHTML = '&#8592;';
+                btn.setAttribute('aria-label', 'Quay lại');
+                btn.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    exitChatMode();
+                });
+                document.body.appendChild(btn);
+            }
+
+            function enterChatMode() {
+                if (!document.body) return;
+                ensureBackButton();
+                document.body.classList.add('__giano_in_chat');
+                var cols = findLayoutColumns();
+                if (cols.chatPane) {
+                    cols.chatPane.style.setProperty('display', 'flex', 'important');
+                    cols.chatPane.style.setProperty('width', '100vw', 'important');
+                    cols.chatPane.style.setProperty('max-width', '100vw', 'important');
+                    cols.chatPane.style.setProperty('min-width', '0', 'important');
+                    cols.chatPane.style.setProperty('flex', '1 1 100vw', 'important');
+                }
+            }
+
+            function exitChatMode() {
+                if (!document.body) return;
+                document.body.classList.remove('__giano_in_chat');
+                var active = document.activeElement;
+                if (active && active.blur) active.blur();
+                syncListWidth();
+            }
+
+            window.__gianoExitChat = function() {
+                if (document.body && document.body.classList.contains('__giano_in_chat')) {
+                    exitChatMode();
+                    return true;
+                }
+                return false;
+            };
+
+            function syncListWidth() {
+                try {
+                    if (location.hostname.indexOf('id.zalo.me') !== -1) return;
+                    if (document.body && document.body.classList.contains('__giano_in_chat')) return;
+                    var cols = findLayoutColumns();
+                    if (cols.nav && cols.sb) {
+                        var navW = cols.nav.getBoundingClientRect().width || 52;
+                        var vw = window.innerWidth;
+                        cols.sb.style.setProperty('width', (vw - navW) + 'px', 'important');
+                        cols.sb.style.setProperty('max-width', 'none', 'important');
+                        cols.sb.style.setProperty('min-width', '0', 'important');
+                        cols.sb.style.setProperty('flex', '1 1 auto', 'important');
+                    }
+                } catch (e) {}
+            }
+
+            function setupChatTapDetection() {
+                if (window.__gianoTapInit || location.hostname.indexOf('id.zalo.me') !== -1) return;
+                window.__gianoTapInit = true;
+
+                document.addEventListener('click', function(e) {
+                    var target = e.target;
+                    if (!target) return;
+                    // Ignore clicks inside chatPane itself or back button or search input
+                    if (target.id === '__giano_back_btn') return;
+                    var inConvList = target.closest('#conversationListId, .conv-item, [id*="search-result"], [data-id*="conv"]');
+                    if (inConvList) {
+                        setTimeout(function() {
+                            var hasChatInput = document.querySelector('#richInput, #chatInput, [id*="chatInput"], #messageView');
+                            if (hasChatInput) {
+                                enterChatMode();
+                            }
+                        }, 150);
+                    }
+                }, true);
+            }
+
             function ensureViewportAndCss() {
                 if (!document.head) return;
 
@@ -141,10 +241,6 @@ object WebViewHolder {
                                 padding-left: 12px !important;
                                 padding-right: 12px !important;
                             }
-                            .tips, .banner, [class*="download-pc"], [class*="pc-banner"] {
-                                max-width: 100% !important;
-                                box-sizing: border-box !important;
-                            }
                             ::-webkit-scrollbar {
                                 width: 0px !important;
                                 height: 0px !important;
@@ -174,6 +270,44 @@ object WebViewHolder {
                                 height: 0px !important;
                                 display: none !important;
                             }
+                            #__giano_back_btn {
+                                display: none;
+                                position: fixed;
+                                top: 10px;
+                                left: 8px;
+                                z-index: 99999;
+                                width: 36px;
+                                height: 36px;
+                                border-radius: 50%;
+                                border: none;
+                                background: rgba(0, 104, 255, 0.9);
+                                color: #ffffff;
+                                font-size: 20px;
+                                line-height: 36px;
+                                text-align: center;
+                                box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+                            }
+                            body.__giano_in_chat #__giano_back_btn {
+                                display: block;
+                            }
+                            body.__giano_in_chat #main-tab,
+                            body.__giano_in_chat nav[class*="nav"],
+                            body.__giano_in_chat #sidebarNav,
+                            body.__giano_in_chat aside {
+                                display: none !important;
+                            }
+                            body.__giano_in_chat #chatViewContainer,
+                            body.__giano_in_chat main {
+                                display: flex !important;
+                                width: 100vw !important;
+                                max-width: 100vw !important;
+                                min-width: 0 !important;
+                                flex: 1 1 100vw !important;
+                            }
+                            body.__giano_in_chat header,
+                            body.__giano_in_chat [id*="header"] {
+                                padding-left: 48px !important;
+                            }
                             @media (max-width: 768px) {
                                 #main-tab, nav[class*="nav"] {
                                     width: 52px !important;
@@ -192,29 +326,17 @@ object WebViewHolder {
                     document.head.appendChild(style);
                 }
 
-                // Auto-fit width if any element still overflows horizontally
+                setupChatTapDetection();
                 setTimeout(function() {
-                    try {
-                        if (window.__gianoManualZoom) return;
-                        if (isLoginPage) {
-                            var sw = document.documentElement.scrollWidth;
-                            var iw = window.innerWidth;
-                            if (sw > iw + 2) {
-                                document.documentElement.style.zoom = (iw / sw).toFixed(3);
-                            }
-                        } else {
-                            var nav = document.querySelector('#main-tab, nav[class*="nav"]');
-                            var sb = document.querySelector('#sidebarNav, #conversationListId, aside, div[id*="sidebar"]');
-                            if (nav && sb) {
-                                var totalW = nav.getBoundingClientRect().width + sb.getBoundingClientRect().width;
-                                var vw = window.innerWidth;
-                                if (totalW > 100 && totalW < vw - 2) {
-                                    sb.style.setProperty('width', (vw - nav.getBoundingClientRect().width) + 'px', 'important');
-                                    sb.style.setProperty('max-width', 'none', 'important');
-                                }
-                            }
+                    if (isLoginPage) {
+                        var sw = document.documentElement.scrollWidth;
+                        var iw = window.innerWidth;
+                        if (sw > iw + 2) {
+                            document.documentElement.style.zoom = (iw / sw).toFixed(3);
                         }
-                    } catch (e) {}
+                    } else {
+                        syncListWidth();
+                    }
                 }, 400);
             }
 
@@ -370,11 +492,22 @@ object WebViewHolder {
         )
     }
 
-    fun dispatchEscapeKey() {
-        webView?.evaluateJavascript(
-            "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true}));",
-            null
-        )
+    fun handleBack(onNotHandled: () -> Unit) {
+        val wv = webView
+        if (wv == null) {
+            onNotHandled()
+            return
+        }
+        wv.evaluateJavascript("window.__gianoExitChat ? window.__gianoExitChat() : false;") { result ->
+            if (result == "true") {
+                return@evaluateJavascript
+            }
+            if (wv.canGoBack()) {
+                wv.goBack()
+            } else {
+                onNotHandled()
+            }
+        }
     }
 
     private class ZaloJsBridge(private val appContext: Context) {
