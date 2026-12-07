@@ -140,6 +140,8 @@ object WebViewHolder {
                 ensureBackButton();
                 document.body.classList.add('__giano_in_chat');
                 var cols = findLayoutColumns();
+                if (cols.nav) cols.nav.style.setProperty('display', 'none', 'important');
+                if (cols.sb) cols.sb.style.setProperty('display', 'none', 'important');
                 if (cols.chatPane) {
                     cols.chatPane.style.setProperty('display', 'flex', 'important');
                     cols.chatPane.style.setProperty('width', '100vw', 'important');
@@ -170,8 +172,17 @@ object WebViewHolder {
                     if (location.hostname.indexOf('id.zalo.me') !== -1) return;
                     if (document.body && document.body.classList.contains('__giano_in_chat')) return;
                     var cols = findLayoutColumns();
-                    if (cols.nav && cols.sb) {
-                        var navW = cols.nav.getBoundingClientRect().width || 52;
+                    if (cols.chatPane) {
+                        cols.chatPane.style.setProperty('display', 'none', 'important');
+                        cols.chatPane.style.removeProperty('width');
+                        cols.chatPane.style.removeProperty('flex');
+                    }
+                    if (cols.nav) {
+                        cols.nav.style.removeProperty('display');
+                    }
+                    if (cols.sb) {
+                        cols.sb.style.removeProperty('display');
+                        var navW = cols.nav ? (cols.nav.getBoundingClientRect().width || 52) : 52;
                         var vw = window.innerWidth;
                         cols.sb.style.setProperty('width', (vw - navW) + 'px', 'important');
                         cols.sb.style.setProperty('max-width', 'none', 'important');
@@ -188,7 +199,6 @@ object WebViewHolder {
                 document.addEventListener('click', function(e) {
                     var target = e.target;
                     if (!target) return;
-                    // Ignore clicks inside chatPane itself or back button or search input
                     if (target.id === '__giano_back_btn') return;
                     var inConvList = target.closest('#conversationListId, .conv-item, [id*="search-result"], [data-id*="conv"]');
                     if (inConvList) {
