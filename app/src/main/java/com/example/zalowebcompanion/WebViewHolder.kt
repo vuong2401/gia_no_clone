@@ -119,7 +119,6 @@ object WebViewHolder {
                 return document.querySelector('#main-tab, nav[class*="nav"]');
             }
 
-            // Walk up from an anchor inside the left sidebar while element width stays <= 450px
             function findSidebarColumn() {
                 var sb = document.querySelector('#sidebarNav');
                 if (sb) return sb;
@@ -170,10 +169,6 @@ object WebViewHolder {
                 if (!document.body) return;
                 ensureBackButton();
                 document.body.classList.add('__giano_in_chat');
-                var nav = findLeftRail();
-                var sb = findSidebarColumn();
-                if (nav) nav.style.setProperty('display', 'none', 'important');
-                if (sb) sb.style.setProperty('display', 'none', 'important');
                 syncLayoutSizes();
             }
 
@@ -182,10 +177,6 @@ object WebViewHolder {
                 document.body.classList.remove('__giano_in_chat');
                 var active = document.activeElement;
                 if (active && active.blur) active.blur();
-                var nav = findLeftRail();
-                var sb = findSidebarColumn();
-                if (nav) nav.style.removeProperty('display');
-                if (sb) sb.style.removeProperty('display');
                 syncLayoutSizes();
             }
 
@@ -221,16 +212,17 @@ object WebViewHolder {
 
                     var nav = findLeftRail();
                     var sb = findSidebarColumn();
+                    var detailPane = sb ? sb.nextElementSibling : document.querySelector('#chatViewContainer, main');
                     var inDetail = document.body && document.body.classList.contains('__giano_in_chat');
 
                     if (inDetail) {
                         if (nav) nav.style.setProperty('display', 'none', 'important');
                         if (sb) sb.style.setProperty('display', 'none', 'important');
-                        var detailPane = sb ? sb.nextElementSibling : document.querySelector('#chatViewContainer, main');
                         if (detailPane) {
+                            detailPane.style.removeProperty('overflow');
                             detailPane.style.setProperty('width', ew + 'px', 'important');
                             detailPane.style.setProperty('max-width', ew + 'px', 'important');
-                            detailPane.style.setProperty('min-width', '0', 'important');
+                            detailPane.style.setProperty('min-width', ew + 'px', 'important');
                             detailPane.style.setProperty('flex', '1 1 ' + ew + 'px', 'important');
                         }
                     } else {
@@ -243,6 +235,13 @@ object WebViewHolder {
                             sb.style.setProperty('max-width', sbW + 'px', 'important');
                             sb.style.setProperty('min-width', sbW + 'px', 'important');
                             sb.style.setProperty('flex', '0 0 ' + sbW + 'px', 'important');
+                        }
+                        if (detailPane) {
+                            detailPane.style.setProperty('width', '0px', 'important');
+                            detailPane.style.setProperty('min-width', '0px', 'important');
+                            detailPane.style.setProperty('max-width', '0px', 'important');
+                            detailPane.style.setProperty('flex', '0 0 0px', 'important');
+                            detailPane.style.setProperty('overflow', 'hidden', 'important');
                         }
                     }
                 } catch (e) {}
