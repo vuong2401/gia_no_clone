@@ -119,11 +119,9 @@ object WebViewHolder {
                 return document.querySelector('#main-tab, nav[class*="nav"]');
             }
 
-            function findSidebarColumn() {
-                var sb = document.querySelector('#sidebarNav');
-                if (sb) return sb;
-
-                var anchor = document.querySelector('#conversationListId');
+            // Always walk up to the sidebar column that actually has a right-side sibling (detailPane)
+            function findSidebarAndDetail() {
+                var anchor = document.querySelector('#conversationListId, #sidebarNav');
                 if (!anchor) {
                     var candidates = document.querySelectorAll('div, span');
                     for (var i = 0; i < candidates.length; i++) {
@@ -134,22 +132,30 @@ object WebViewHolder {
                         }
                     }
                 }
-                if (!anchor) return null;
+                if (!anchor) {
+                    return { sb: null, detail: document.querySelector('#chatViewContainer, #chatView, main') };
+                }
 
                 var cur = anchor;
-                var best = anchor;
+                var bestSb = null;
                 var z = getZoomFactor();
                 while (cur && cur.parentElement && cur.parentElement !== document.body) {
                     var rect = cur.getBoundingClientRect();
                     var w = rect.width / z;
-                    var h = rect.height / z;
                     if (w > 460) break;
-                    if (w >= 200 && h >= 300) {
-                        best = cur;
+                    if (cur.nextElementSibling && w >= 180) {
+                        bestSb = cur;
                     }
                     cur = cur.parentElement;
                 }
-                return best;
+
+                if (!bestSb) {
+                    bestSb = document.querySelector('#sidebarNav') || anchor;
+                }
+                var detail = (bestSb && bestSb.nextElementSibling)
+                    ? bestSb.nextElementSibling
+                    : document.querySelector('#chatViewContainer, #chatView, main');
+                return { sb: bestSb, detail: detail };
             }
 
             function ensureBackButton() {
@@ -211,8 +217,9 @@ object WebViewHolder {
                     }
 
                     var nav = findLeftRail();
-                    var sb = findSidebarColumn();
-                    var detailPane = sb ? sb.nextElementSibling : document.querySelector('#chatViewContainer, main');
+                    var cols = findSidebarAndDetail();
+                    var sb = cols.sb;
+                    var detailPane = cols.detail;
                     var inDetail = document.body && document.body.classList.contains('__giano_in_chat');
 
                     if (inDetail) {
@@ -223,25 +230,23 @@ object WebViewHolder {
                             detailPane.style.setProperty('width', ew + 'px', 'important');
                             detailPane.style.setProperty('max-width', ew + 'px', 'important');
                             detailPane.style.setProperty('min-width', ew + 'px', 'important');
-                            detailPane.style.setProperty('flex', '1 1 ' + ew + 'px', 'important');
+                            detailPane.style.setProperty('flex', '1 1 100%', 'important');
                         }
                     } else {
                         if (nav) nav.style.removeProperty('display');
-                        if (sb) {
-                            sb.style.removeProperty('display');
-                            var navW = nav ? (nav.getBoundingClientRect().width / getZoomFactor() || 52) : 52;
-                            var sbW = Math.max(200, ew - navW);
-                            sb.style.setProperty('width', sbW + 'px', 'important');
-                            sb.style.setProperty('max-width', sbW + 'px', 'important');
-                            sb.style.setProperty('min-width', sbW + 'px', 'important');
-                            sb.style.setProperty('flex', '0 0 ' + sbW + 'px', 'important');
-                        }
                         if (detailPane) {
                             detailPane.style.setProperty('width', '0px', 'important');
                             detailPane.style.setProperty('min-width', '0px', 'important');
                             detailPane.style.setProperty('max-width', '0px', 'important');
                             detailPane.style.setProperty('flex', '0 0 0px', 'important');
                             detailPane.style.setProperty('overflow', 'hidden', 'important');
+                        }
+                        if (sb) {
+                            sb.style.removeProperty('display');
+                            sb.style.setProperty('width', 'auto', 'important');
+                            sb.style.setProperty('max-width', 'none', 'important');
+                            sb.style.setProperty('min-width', '0', 'important');
+                            sb.style.setProperty('flex', '1 1 0%', 'important');
                         }
                     }
                 } catch (e) {}
@@ -269,8 +274,8 @@ object WebViewHolder {
                         return;
                     }
 
-                    var sb = findSidebarColumn();
-                    if (sb && sb.contains(target)) {
+                    var cols = findSidebarAndDetail();
+                    if (cols.sb && cols.sb.contains(target)) {
                         var inIgnore = target.closest('input, textarea, [id*="search-input"], [class*="tabs"], [class*="filter"]');
                         if (inIgnore) return;
 
