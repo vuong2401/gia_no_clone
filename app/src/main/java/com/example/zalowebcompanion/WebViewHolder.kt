@@ -27,6 +27,7 @@ object WebViewHolder {
         (function() {
             if (!window.__zaloWebSpoofed) {
                 window.__zaloWebSpoofed = true;
+                window.__gianoZoomFactor = 1.0;
 
                 try {
                     Object.defineProperty(navigator, 'platform', {
@@ -102,13 +103,25 @@ object WebViewHolder {
                 } catch (e) {}
             }
 
+            function getZoomFactor() {
+                return window.__gianoZoomFactor || 1.0;
+            }
+
+            function getEffectiveWidth() {
+                return Math.round(window.innerWidth / getZoomFactor());
+            }
+
+            function getEffectiveHeight() {
+                return Math.round(window.innerHeight / getZoomFactor());
+            }
+
             function findLayoutColumns() {
                 var nav = document.querySelector('#main-tab, nav[class*="nav"]');
                 var sb = document.querySelector('#sidebarNav');
                 if (!sb) {
-                    var conv = document.querySelector('#conversationListId');
+                    var conv = document.querySelector('#conversationListId, [class*="contact-list"], [class*="sidebar"]');
                     if (conv) {
-                        var p = conv.parentElement;
+                        var p = conv;
                         while (p && p.parentElement && p.parentElement !== document.body) {
                             if (p.nextElementSibling && p.parentElement.children.length >= 2) {
                                 sb = p;
@@ -130,48 +143,77 @@ object WebViewHolder {
                 btn.setAttribute('aria-label', 'Quay lại');
                 btn.addEventListener('click', function(e) {
                     e.stopPropagation();
-                    exitChatMode();
+                    exitDetailMode();
                 });
                 document.body.appendChild(btn);
             }
 
-            function enterChatMode() {
+            function enterDetailMode() {
                 if (!document.body) return;
                 ensureBackButton();
                 document.body.classList.add('__giano_in_chat');
+                var ew = getEffectiveWidth();
                 var cols = findLayoutColumns();
                 if (cols.nav) cols.nav.style.setProperty('display', 'none', 'important');
                 if (cols.sb) cols.sb.style.setProperty('display', 'none', 'important');
                 if (cols.chatPane) {
                     cols.chatPane.style.setProperty('display', 'flex', 'important');
-                    cols.chatPane.style.setProperty('width', '100vw', 'important');
-                    cols.chatPane.style.setProperty('max-width', '100vw', 'important');
+                    cols.chatPane.style.setProperty('width', ew + 'px', 'important');
+                    cols.chatPane.style.setProperty('max-width', ew + 'px', 'important');
                     cols.chatPane.style.setProperty('min-width', '0', 'important');
-                    cols.chatPane.style.setProperty('flex', '1 1 100vw', 'important');
+                    cols.chatPane.style.setProperty('flex', '1 1 ' + ew + 'px', 'important');
                 }
             }
 
-            function exitChatMode() {
+            function exitDetailMode() {
                 if (!document.body) return;
                 document.body.classList.remove('__giano_in_chat');
                 var active = document.activeElement;
                 if (active && active.blur) active.blur();
-                syncListWidth();
+                syncLayoutSizes();
             }
 
             window.__gianoExitChat = function() {
                 if (document.body && document.body.classList.contains('__giano_in_chat')) {
-                    exitChatMode();
+                    exitDetailMode();
                     return true;
                 }
                 return false;
             };
 
-            function syncListWidth() {
+            function syncLayoutSizes() {
                 try {
                     if (location.hostname.indexOf('id.zalo.me') !== -1) return;
-                    if (document.body && document.body.classList.contains('__giano_in_chat')) return;
+                    var ew = getEffectiveWidth();
+                    var eh = getEffectiveHeight();
+
+                    document.documentElement.style.setProperty('width', ew + 'px', 'important');
+                    document.documentElement.style.setProperty('max-width', ew + 'px', 'important');
+                    document.documentElement.style.setProperty('height', eh + 'px', 'important');
+                    if (document.body) {
+                        document.body.style.setProperty('width', ew + 'px', 'important');
+                        document.body.style.setProperty('max-width', ew + 'px', 'important');
+                        document.body.style.setProperty('height', eh + 'px', 'important');
+                    }
+
+                    var appRoot = document.querySelector('#app, #root, #container, .main-layout');
+                    if (appRoot) {
+                        appRoot.style.setProperty('width', ew + 'px', 'important');
+                        appRoot.style.setProperty('max-width', ew + 'px', 'important');
+                        appRoot.style.setProperty('height', eh + 'px', 'important');
+                    }
+
                     var cols = findLayoutColumns();
+                    if (document.body && document.body.classList.contains('__giano_in_chat')) {
+                        if (cols.chatPane) {
+                            cols.chatPane.style.setProperty('display', 'flex', 'important');
+                            cols.chatPane.style.setProperty('width', ew + 'px', 'important');
+                            cols.chatPane.style.setProperty('max-width', ew + 'px', 'important');
+                            cols.chatPane.style.setProperty('flex', '1 1 ' + ew + 'px', 'important');
+                        }
+                        return;
+                    }
+
                     if (cols.chatPane) {
                         cols.chatPane.style.setProperty('display', 'none', 'important');
                         cols.chatPane.style.removeProperty('width');
@@ -182,9 +224,9 @@ object WebViewHolder {
                     }
                     if (cols.sb) {
                         cols.sb.style.removeProperty('display');
-                        var navW = cols.nav ? (cols.nav.getBoundingClientRect().width || 52) : 52;
-                        var vw = window.innerWidth;
-                        cols.sb.style.setProperty('width', (vw - navW) + 'px', 'important');
+                        var navW = cols.nav ? (cols.nav.getBoundingClientRect().width / getZoomFactor() || 52) : 52;
+                        var sbW = Math.max(200, ew - navW);
+                        cols.sb.style.setProperty('width', sbW + 'px', 'important');
                         cols.sb.style.setProperty('max-width', 'none', 'important');
                         cols.sb.style.setProperty('min-width', '0', 'important');
                         cols.sb.style.setProperty('flex', '1 1 auto', 'important');
@@ -192,22 +234,41 @@ object WebViewHolder {
                 } catch (e) {}
             }
 
-            function setupChatTapDetection() {
+            window.__gianoApplyZoom = function(percent) {
+                var z = percent / 100.0;
+                window.__gianoManualZoom = true;
+                window.__gianoZoomFactor = z;
+                document.documentElement.style.zoom = String(z);
+                syncLayoutSizes();
+            };
+
+            function setupTapDetection() {
                 if (window.__gianoTapInit || location.hostname.indexOf('id.zalo.me') !== -1) return;
                 window.__gianoTapInit = true;
 
                 document.addEventListener('click', function(e) {
                     var target = e.target;
-                    if (!target) return;
-                    if (target.id === '__giano_back_btn') return;
-                    var inConvList = target.closest('#conversationListId, .conv-item, [id*="search-result"], [data-id*="conv"]');
-                    if (inConvList) {
+                    if (!target || target.id === '__giano_back_btn') return;
+
+                    // Switching main left-rail tabs (Chat / Contacts / Cloud) -> return to list view
+                    var inMainRail = target.closest('#main-tab, nav[class*="nav"]');
+                    if (inMainRail) {
+                        setTimeout(exitDetailMode, 120);
+                        return;
+                    }
+
+                    // Tapping a conversation or a Contacts sub-menu item -> open right pane full-screen
+                    var cols = findLayoutColumns();
+                    if (cols.sb && cols.sb.contains(target)) {
+                        var inSearchBox = target.closest('input, textarea, [id*="search-input"], [class*="tabs"], [class*="filter"]');
+                        if (inSearchBox) return;
+
                         setTimeout(function() {
-                            var hasChatInput = document.querySelector('#richInput, #chatInput, [id*="chatInput"], #messageView');
-                            if (hasChatInput) {
-                                enterChatMode();
+                            var c = findLayoutColumns();
+                            if (c.chatPane && c.chatPane.children.length > 0) {
+                                enterDetailMode();
                             }
-                        }, 150);
+                        }, 160);
                     }
                 }, true);
             }
@@ -260,20 +321,12 @@ object WebViewHolder {
                     } else {
                         style.textContent = `
                             html, body {
-                                width: 100vw !important;
-                                max-width: 100vw !important;
-                                min-width: 0 !important;
                                 margin: 0 !important;
                                 padding: 0 !important;
                                 overflow-x: hidden !important;
                                 background-color: #18191D !important;
                                 overscroll-behavior-y: contain !important;
                                 -webkit-tap-highlight-color: transparent !important;
-                            }
-                            #app, #root, #container, .main-layout {
-                                width: 100vw !important;
-                                max-width: 100vw !important;
-                                min-width: 0 !important;
                             }
                             ::-webkit-scrollbar {
                                 width: 0px !important;
@@ -306,29 +359,15 @@ object WebViewHolder {
                             body.__giano_in_chat aside {
                                 display: none !important;
                             }
-                            body.__giano_in_chat #chatViewContainer,
-                            body.__giano_in_chat main {
-                                display: flex !important;
-                                width: 100vw !important;
-                                max-width: 100vw !important;
-                                min-width: 0 !important;
-                                flex: 1 1 100vw !important;
-                            }
                             body.__giano_in_chat header,
                             body.__giano_in_chat [id*="header"] {
                                 padding-left: 48px !important;
                             }
-                            @media (max-width: 768px) {
+                            @media (max-width: 900px) {
                                 #main-tab, nav[class*="nav"] {
                                     width: 52px !important;
                                     min-width: 52px !important;
                                     flex: 0 0 52px !important;
-                                }
-                                #sidebarNav, #conversationListId, aside, div[id*="sidebar"] {
-                                    flex: 1 1 auto !important;
-                                    width: auto !important;
-                                    max-width: none !important;
-                                    min-width: 0 !important;
                                 }
                             }
                         `;
@@ -336,7 +375,7 @@ object WebViewHolder {
                     document.head.appendChild(style);
                 }
 
-                setupChatTapDetection();
+                setupTapDetection();
                 setTimeout(function() {
                     if (isLoginPage) {
                         var sw = document.documentElement.scrollWidth;
@@ -345,7 +384,7 @@ object WebViewHolder {
                             document.documentElement.style.zoom = (iw / sw).toFixed(3);
                         }
                     } else {
-                        syncListWidth();
+                        syncLayoutSizes();
                     }
                 }, 400);
             }
@@ -495,9 +534,8 @@ object WebViewHolder {
     }
 
     fun setCssZoom(percent: Int) {
-        val factor = percent / 100.0
         webView?.evaluateJavascript(
-            "window.__gianoManualZoom = true; document.documentElement.style.zoom = '$factor';",
+            "if (window.__gianoApplyZoom) { window.__gianoApplyZoom($percent); }",
             null
         )
     }
