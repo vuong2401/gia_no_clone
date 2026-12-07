@@ -17,20 +17,29 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootContainer: FrameLayout
     private lateinit var webContainer: FrameLayout
+    private lateinit var loadingOverlay: LinearLayout
     private lateinit var menuButton: ImageButton
     private var webView: WebView? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private var currentScale = 0
+    private var currentZoomIndex = 0 // 0 = 100%, 1 = 90%, 2 = 80%
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -48,31 +57,68 @@ class MainActivity : AppCompatActivity() {
             callback.onReceiveValue(uris)
         }
 
+    @SuppressLint("SetTextI18n")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Match status bar color to Zalo Mobile blue
-        window.statusBarColor = 0xFF0068FF.toInt()
-        window.navigationBarColor = 0xFFFFFFFF.toInt()
+        // Ensure content respects status bar (camera notch) & navigation bar on Android 15/16
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = 0xFF18191D.toInt()
+        window.navigationBarColor = 0xFF18191D.toInt()
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
 
-        val root = FrameLayout(this).apply {
+        rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(0xFF18191D.toInt())
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            windowInsets
         }
 
         webContainer = FrameLayout(this).apply {
+            setBackgroundColor(0xFF18191D.toInt())
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         }
 
-        // Subtle floating 3-dot menu button so main screen looks like native Zalo Mobile
+        // Dark loading overlay so initial load never flashes bright white
+        loadingOverlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(0xFF18191D.toInt())
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            val progressBar = ProgressBar(this@MainActivity).apply {
+                isIndeterminate = true
+            }
+            val label = TextView(this@MainActivity).apply {
+                text = "Đang kết nối Gia Nô..."
+                setTextColor(0xFFB0B3B8.toInt())
+                textSize = 14f
+                setPadding(0, 24, 0, 0)
+            }
+            addView(progressBar)
+            addView(label)
+        }
+
         val pillBg = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(0x550068FF)
+            setColor(0x770068FF)
         }
 
         menuButton = ImageButton(this).apply {
@@ -81,20 +127,30 @@ class MainActivity : AppCompatActivity() {
             background = pillBg
             contentDescription = "Tùy chọn"
             setPadding(18, 18, 18, 18)
-            val lp = FrameLayout.LayoutParams(
+            layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.END
             ).apply {
-                setMargins(0, 0, 28, 160)
+                setMargins(0, 0, 24, 150)
             }
-            layoutParams = lp
             setOnClickListener { showQuickMenu(it) }
         }
 
-        root.addView(webContainer)
-        root.addView(menuButton)
-        setContentView(root)
+        rootContainer.addView(webContainer)
+        rootContainer.addView(loadingOverlay)
+        rootContainer.addView(menuButton)
+        setContentView(rootContainer)
+
+        WebViewHolder.onLoadProgressChanged = { progress ->
+            runOnUiThread {
+                if (progress >= 90 || WebViewHolder.isInitialPageLoaded) {
+                    loadingOverlay.visibility = View.GONE
+                } else {
+                    loadingOverlay.visibility = View.VISIBLE
+                }
+            }
+        }
 
         requestNotificationPermission()
         startKeepAliveService()
@@ -131,29 +187,24 @@ class MainActivity : AppCompatActivity() {
     private fun showQuickMenu(anchor: View) {
         val popup = PopupMenu(this, anchor)
         popup.menu.add(0, 1, 0, "Tải lại trang")
-        popup.menu.add(0, 2, 1, "Đổi tỷ lệ thu phóng")
+        popup.menu.add(0, 2, 1, "Đổi tỷ lệ thu phóng (100% / 90% / 80%)")
         popup.menu.add(0, 3, 2, "Cấp quyền chạy ngầm (Pin)")
         popup.menu.add(0, 4, 3, "Ẩn nút menu này")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                1 -> WebViewHolder.reload()
-                2 -> {
-                    currentScale = (currentScale + 1) % 3
-                    when (currentScale) {
-                        0 -> {
-                            webView?.setInitialScale(0)
-                            Toast.makeText(this, "Tỷ lệ: Tự động", Toast.LENGTH_SHORT).show()
-                        }
-                        1 -> {
-                            webView?.setInitialScale(85)
-                            Toast.makeText(this, "Tỷ lệ: 85%", Toast.LENGTH_SHORT).show()
-                        }
-                        2 -> {
-                            webView?.setInitialScale(100)
-                            Toast.makeText(this, "Tỷ lệ: 100%", Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                1 -> {
+                    loadingOverlay.visibility = View.VISIBLE
                     WebViewHolder.reload()
+                }
+                2 -> {
+                    currentZoomIndex = (currentZoomIndex + 1) % 3
+                    val zoomPercent = when (currentZoomIndex) {
+                        0 -> 100
+                        1 -> 90
+                        else -> 80
+                    }
+                    WebViewHolder.setCssZoom(zoomPercent)
+                    Toast.makeText(this, "Tỷ lệ: $zoomPercent%", Toast.LENGTH_SHORT).show()
                 }
                 3 -> requestIgnoreBatteryOptimization()
                 4 -> {
@@ -170,6 +221,7 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         WebViewHolder.isAppInForeground = true
         webView = WebViewHolder.attachToContainer(webContainer, this)
+        loadingOverlay.visibility = if (WebViewHolder.isInitialPageLoaded) View.GONE else View.VISIBLE
     }
 
     override fun onStop() {
@@ -179,6 +231,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        WebViewHolder.onLoadProgressChanged = null
         if (isFinishing) {
             WebViewHolder.fileChooserHandler = null
         }

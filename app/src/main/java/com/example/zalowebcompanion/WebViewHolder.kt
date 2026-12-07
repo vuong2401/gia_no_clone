@@ -102,36 +102,57 @@ object WebViewHolder {
                 } catch (e) {}
             }
 
-            // Inject mobile-friendly CSS styling
-            function applyMobileStyle() {
-                if (!document.head || document.getElementById('__giano_mobile_css')) return;
-                var style = document.createElement('style');
-                style.id = '__giano_mobile_css';
-                style.textContent = `
-                    html, body {
-                        overscroll-behavior-y: contain !important;
-                        -webkit-tap-highlight-color: transparent !important;
+            function ensureViewportAndCss() {
+                if (document.head) {
+                    var vp = document.querySelector('meta[name="viewport"]');
+                    if (!vp) {
+                        vp = document.createElement('meta');
+                        vp.name = 'viewport';
+                        document.head.appendChild(vp);
                     }
-                    ::-webkit-scrollbar {
-                        width: 0px !important;
-                        height: 0px !important;
-                        display: none !important;
+                    vp.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
+
+                    if (!document.getElementById('__giano_mobile_css')) {
+                        var style = document.createElement('style');
+                        style.id = '__giano_mobile_css';
+                        style.textContent = `
+                            html, body {
+                                width: 100% !important;
+                                max-width: 100vw !important;
+                                min-width: 0 !important;
+                                margin: 0 !important;
+                                padding: 0 !important;
+                                overflow-x: hidden !important;
+                                background-color: #18191D !important;
+                                overscroll-behavior-y: contain !important;
+                                -webkit-tap-highlight-color: transparent !important;
+                            }
+                            #app, #root, #container, .main-layout {
+                                width: 100% !important;
+                                max-width: 100vw !important;
+                                min-width: 0 !important;
+                            }
+                            ::-webkit-scrollbar {
+                                width: 0px !important;
+                                height: 0px !important;
+                                display: none !important;
+                            }
+                            @media (max-width: 600px) {
+                                #main-tab, nav[class*="nav"] {
+                                    width: 52px !important;
+                                    min-width: 52px !important;
+                                }
+                            }
+                        `;
+                        document.head.appendChild(style);
                     }
-                    /* Slim down left navigation rail on narrow mobile screens */
-                    @media (max-width: 600px) {
-                        #main-tab, nav[class*="nav"] {
-                            width: 52px !important;
-                            min-width: 52px !important;
-                        }
-                    }
-                `;
-                document.head.appendChild(style);
+                }
             }
 
             if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', applyMobileStyle);
+                document.addEventListener('DOMContentLoaded', ensureViewportAndCss);
             } else {
-                applyMobileStyle();
+                ensureViewportAndCss();
             }
         })();
     """
@@ -142,6 +163,10 @@ object WebViewHolder {
     @Volatile
     var isAppInForeground: Boolean = false
 
+    @Volatile
+    var isInitialPageLoaded: Boolean = false
+
+    var onLoadProgressChanged: ((Int) -> Unit)? = null
     var fileChooserHandler: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Boolean)? = null
 
     private var lastBadgeCount = 0
@@ -153,15 +178,17 @@ object WebViewHolder {
 
         val appContext = context.applicationContext
         val wv = WebView(appContext).apply {
+            setBackgroundColor(0xFF18191D.toInt())
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 databaseEnabled = true
+                cacheMode = WebSettings.LOAD_DEFAULT
                 userAgentString = DESKTOP_USER_AGENT
                 useWideViewPort = true
-                loadWithOverviewMode = true
-                setSupportZoom(true)
-                builtInZoomControls = true
+                loadWithOverviewMode = false
+                setSupportZoom(false)
+                builtInZoomControls = false
                 displayZoomControls = false
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -192,8 +219,10 @@ object WebViewHolder {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
+                    isInitialPageLoaded = true
                     view?.evaluateJavascript(SPOOF_AND_NOTIFY_JS, null)
                     CookieManager.getInstance().flush()
+                    onLoadProgressChanged?.invoke(100)
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -202,6 +231,14 @@ object WebViewHolder {
             }
 
             webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    super.onProgressChanged(view, newProgress)
+                    if (newProgress >= 95) {
+                        isInitialPageLoaded = true
+                    }
+                    onLoadProgressChanged?.invoke(newProgress)
+                }
+
                 override fun onPermissionRequest(request: PermissionRequest?) {
                     Handler(Looper.getMainLooper()).post {
                         request?.grant(request.resources)
@@ -233,14 +270,16 @@ object WebViewHolder {
 
     fun attachToContainer(container: ViewGroup, context: Context): WebView {
         val wv = getOrCreate(context)
-        (wv.parent as? ViewGroup)?.removeView(wv)
-        container.addView(
-            wv,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+        if (wv.parent !== container) {
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            container.addView(
+                wv,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
             )
-        )
+        }
         return wv
     }
 
@@ -250,7 +289,16 @@ object WebViewHolder {
     }
 
     fun reload() {
+        isInitialPageLoaded = false
         webView?.reload()
+    }
+
+    fun setCssZoom(percent: Int) {
+        val factor = percent / 100.0
+        webView?.evaluateJavascript(
+            "document.documentElement.style.zoom = '$factor';",
+            null
+        )
     }
 
     fun dispatchEscapeKey() {
