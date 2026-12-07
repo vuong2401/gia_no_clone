@@ -190,18 +190,12 @@ object WebViewHolder {
                             sb.style.setProperty('max-width', 'none', 'important');
                             sb.style.setProperty('min-width', '0', 'important');
                         }
-                        if (chatPane && document.querySelector('#conversationListId')) {
+                        if (chatPane) {
                             chatPane.style.setProperty('width', '0px', 'important');
                             chatPane.style.setProperty('min-width', '0px', 'important');
                             chatPane.style.setProperty('max-width', '0px', 'important');
                             chatPane.style.setProperty('flex', '0 0 0px', 'important');
                             chatPane.style.setProperty('overflow', 'hidden', 'important');
-                        } else if (chatPane) {
-                            chatPane.style.removeProperty('width');
-                            chatPane.style.removeProperty('min-width');
-                            chatPane.style.removeProperty('max-width');
-                            chatPane.style.removeProperty('flex');
-                            chatPane.style.removeProperty('overflow');
                         }
                     }
                 } catch (e) {}
@@ -228,10 +222,25 @@ object WebViewHolder {
                         return;
                     }
 
+                    // Chat tab: tapping a conversation item
                     var inConvList = target.closest('#conversationListId, .conv-item, [id*="search-result"], [data-id*="conv"]');
                     if (inConvList) {
                         setTimeout(function() {
                             if (document.querySelector('#richInput, #chatInput, #messageView')) {
+                                enterChatMode();
+                            }
+                        }, 160);
+                        return;
+                    }
+
+                    // Contacts tab: tapping a Contacts sub-menu item inside #sidebarNav
+                    var sb = document.querySelector('#sidebarNav');
+                    if (sb && sb.contains(target) && !document.querySelector('#conversationListId')) {
+                        var inInput = target.closest('input, textarea, [id*="search-input"]');
+                        if (inInput) return;
+                        setTimeout(function() {
+                            var chatPane = document.querySelector('#chatViewContainer, main');
+                            if (chatPane && chatPane.children.length > 0) {
                                 enterChatMode();
                             }
                         }, 160);
