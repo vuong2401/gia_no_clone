@@ -1,0 +1,256 @@
+package com.example.zalowebcompanion
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+
+object WebViewHolder {
+    private const val ZALO_WEB_URL = "https://chat.zalo.me/"
+    private const val DESKTOP_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    private const val SPOOF_AND_NOTIFY_JS = """
+        (function() {
+            if (window.__zaloWebSpoofed) return;
+            window.__zaloWebSpoofed = true;
+
+            try {
+                Object.defineProperty(navigator, 'platform', {
+                    get: function() { return 'Win32'; },
+                    configurable: true
+                });
+                Object.defineProperty(navigator, 'maxTouchPoints', {
+                    get: function() { return 0; },
+                    configurable: true
+                });
+                Object.defineProperty(navigator, 'userAgentData', {
+                    get: function() {
+                        return {
+                            brands: [
+                                { brand: 'Google Chrome', version: '131' },
+                                { brand: 'Chromium', version: '131' },
+                                { brand: 'Not_A Brand', version: '24' }
+                            ],
+                            mobile: false,
+                            platform: 'Windows',
+                            getHighEntropyValues: function(hints) {
+                                return Promise.resolve({
+                                    platform: 'Windows',
+                                    platformVersion: '15.0.0',
+                                    architecture: 'x86',
+                                    bitness: '64',
+                                    model: '',
+                                    uaFullVersion: '131.0.0.0',
+                                    mobile: false
+                                });
+                            }
+                        };
+                    },
+                    configurable: true
+                });
+            } catch (e) {}
+
+            // Override Web Notification API so Zalo Web sends notifications to AndroidBridge
+            try {
+                function FakeNotification(title, options) {
+                    this.title = title || 'Zalo';
+                    this.body = (options && options.body) ? options.body : '';
+                    this.onclick = null;
+                    this.onclose = null;
+                    this.onerror = null;
+                    this.onshow = null;
+                    try {
+                        if (window.ZaloBridge) {
+                            window.ZaloBridge.onWebNotification(String(this.title), String(this.body));
+                        }
+                    } catch (err) {}
+                }
+                FakeNotification.permission = 'granted';
+                FakeNotification.requestPermission = function(cb) {
+                    if (typeof cb === 'function') cb('granted');
+                    return Promise.resolve('granted');
+                };
+                FakeNotification.maxActions = 2;
+                window.Notification = FakeNotification;
+            } catch (e) {}
+
+            // Fallback: watch document.title for unread badge e.g. "(1) Zalo"
+            try {
+                var lastTitle = document.title;
+                setInterval(function() {
+                    if (document.title !== lastTitle) {
+                        var newTitle = document.title;
+                        lastTitle = newTitle;
+                        var match = /^\((\d+)\)/.exec(newTitle);
+                        if (match && window.ZaloBridge) {
+                            window.ZaloBridge.onTitleBadge(parseInt(match[1], 10), newTitle);
+                        }
+                    }
+                }, 1500);
+            } catch (e) {}
+        })();
+    """
+
+    @SuppressLint("StaticFieldLeak")
+    private var webView: WebView? = null
+
+    @Volatile
+    var isAppInForeground: Boolean = false
+
+    var fileChooserHandler: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Boolean)? = null
+
+    private var lastBadgeCount = 0
+    private var lastNotifyTimestamp = 0L
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun getOrCreate(context: Context): WebView {
+        webView?.let { return it }
+
+        val appContext = context.applicationContext
+        val wv = WebView(appContext).apply {
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                userAgentString = DESKTOP_USER_AGENT
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                setSupportZoom(true)
+                builtInZoomControls = true
+                displayZoomControls = false
+                mediaPlaybackRequiresUserGesture = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                allowFileAccess = true
+                allowContentAccess = true
+                javaScriptCanOpenWindowsAutomatically = true
+            }
+
+            val cookieManager = CookieManager.getInstance()
+            cookieManager.setAcceptCookie(true)
+            cookieManager.setAcceptThirdPartyCookies(this, true)
+
+            addJavascriptInterface(ZaloJsBridge(appContext), "ZaloBridge")
+
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(
+                    this,
+                    SPOOF_AND_NOTIFY_JS,
+                    setOf("https://chat.zalo.me", "https://id.zalo.me")
+                )
+            }
+
+            webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    view?.evaluateJavascript(SPOOF_AND_NOTIFY_JS, null)
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    view?.evaluateJavascript(SPOOF_AND_NOTIFY_JS, null)
+                    CookieManager.getInstance().flush()
+                }
+
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val uri = request?.url ?: return false
+                    val host = uri.host ?: return false
+                    if (host.endsWith("zalo.me") || host.endsWith("zaloapp.com") || host.endsWith("zadn.vn")) {
+                        return false
+                    }
+                    return false
+                }
+            }
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    Handler(Looper.getMainLooper()).post {
+                        request?.grant(request.resources)
+                    }
+                }
+
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    if (filePathCallback == null) return false
+                    val handler = fileChooserHandler
+                    return if (handler != null) {
+                        handler(filePathCallback, fileChooserParams)
+                    } else {
+                        filePathCallback.onReceiveValue(null)
+                        false
+                    }
+                }
+            }
+
+            loadUrl(ZALO_WEB_URL)
+        }
+
+        webView = wv
+        return wv
+    }
+
+    fun attachToContainer(container: ViewGroup, context: Context): WebView {
+        val wv = getOrCreate(context)
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        container.addView(
+            wv,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        return wv
+    }
+
+    fun detachFromContainer() {
+        val wv = webView ?: return
+        (wv.parent as? ViewGroup)?.removeView(wv)
+    }
+
+    fun reload() {
+        webView?.reload()
+    }
+
+    private class ZaloJsBridge(private val appContext: Context) {
+        @JavascriptInterface
+        fun onWebNotification(title: String, body: String) {
+            if (isAppInForeground) return
+            lastNotifyTimestamp = System.currentTimeMillis()
+            NotificationHelper.showMessageNotification(appContext, title, body)
+        }
+
+        @JavascriptInterface
+        fun onTitleBadge(count: Int, fullTitle: String) {
+            if (isAppInForeground) {
+                lastBadgeCount = count
+                return
+            }
+            val now = System.currentTimeMillis()
+            // Only use badge fallback if Web Notification wasn't just fired within 2 seconds
+            if (count > lastBadgeCount && (now - lastNotifyTimestamp) > 2000L) {
+                NotificationHelper.showMessageNotification(
+                    appContext,
+                    "Zalo Web ($count tin chưa đọc)",
+                    "Mở ứng dụng để xem tin nhắn mới"
+                )
+            }
+            lastBadgeCount = count
+        }
+    }
+}
