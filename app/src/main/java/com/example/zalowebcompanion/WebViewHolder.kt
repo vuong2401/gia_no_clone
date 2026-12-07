@@ -168,7 +168,7 @@ object WebViewHolder {
 
                     var nav = document.querySelector('#main-tab');
                     var sb = document.querySelector('#sidebarNav');
-                    var chatPane = document.querySelector('#chatViewContainer, main');
+                    var chatPane = document.querySelector('#chatViewContainer, main') || (sb ? sb.nextElementSibling : null);
                     var inChat = document.body && document.body.classList.contains('__giano_in_chat');
 
                     if (inChat) {
@@ -239,7 +239,7 @@ object WebViewHolder {
                         var inInput = target.closest('input, textarea, [id*="search-input"]');
                         if (inInput) return;
                         setTimeout(function() {
-                            var chatPane = document.querySelector('#chatViewContainer, main');
+                            var chatPane = document.querySelector('#chatViewContainer, main') || (sb ? sb.nextElementSibling : null);
                             if (chatPane && chatPane.children.length > 0) {
                                 enterChatMode();
                             }
