@@ -23,19 +23,19 @@ object NotificationHelper {
 
             val serviceChannel = NotificationChannel(
                 CHANNEL_SERVICE_ID,
-                "Dịch vụ chạy ngầm Zalo Web",
+                "Dịch vụ chạy ngầm Gia Nô",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Giữ kết nối WebSocket để nhận thông báo tin nhắn mới"
+                description = "Giữ kết nối để nhận thông báo tin nhắn mới"
                 setShowBadge(false)
             }
 
             val messageChannel = NotificationChannel(
                 CHANNEL_MESSAGE_ID,
-                "Tin nhắn Zalo Web",
+                "Tin nhắn Gia Nô",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Thông báo khi có tin nhắn mới trên Zalo Web"
+                description = "Thông báo khi có tin nhắn mới"
                 enableVibration(true)
             }
 
@@ -57,8 +57,8 @@ object NotificationHelper {
         )
 
         return NotificationCompat.Builder(context, CHANNEL_SERVICE_ID)
-            .setSmallIcon(android.R.drawable.sym_action_chat)
-            .setContentTitle("Zalo Web PC đang chạy ngầm")
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Gia Nô đang chạy ngầm")
             .setContentText("Đang lắng nghe tin nhắn mới...")
             .setOngoing(true)
             .setSilent(true)
@@ -80,11 +80,11 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val safeTitle = title.ifBlank { "Zalo Web" }
+        val safeTitle = title.ifBlank { "Gia Nô" }
         val safeBody = body.ifBlank { "Bạn có tin nhắn mới" }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGE_ID)
-            .setSmallIcon(android.R.drawable.sym_action_chat)
+            .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(safeTitle)
             .setContentText(safeBody)
             .setStyle(NotificationCompat.BigTextStyle().bigText(safeBody))

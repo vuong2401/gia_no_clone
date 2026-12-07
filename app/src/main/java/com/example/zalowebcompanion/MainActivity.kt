@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,9 +15,9 @@ import android.view.View
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.LinearLayout
+import android.widget.ImageButton
+import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,15 +27,15 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webContainer: FrameLayout
-    private lateinit var toolbar: LinearLayout
+    private lateinit var menuButton: ImageButton
     private var webView: WebView? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private var currentScale = 0 // 0 = auto fit, 1 = 75%, 2 = 100%
+    private var currentScale = 0
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (!granted) {
-                Toast.makeText(this, "Cần cấp quyền Thông báo để nhận tin nhắn Zalo", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Cần cấp quyền Thông báo để nhận tin nhắn Gia Nô", Toast.LENGTH_LONG).show()
             }
         }
 
@@ -47,84 +48,52 @@ class MainActivity : AppCompatActivity() {
             callback.onReceiveValue(uris)
         }
 
-    @SuppressLint("SetTextI18n")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        // Match status bar color to Zalo Mobile blue
+        window.statusBarColor = 0xFF0068FF.toInt()
+        window.navigationBarColor = 0xFFFFFFFF.toInt()
+
+        val root = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         }
 
-        toolbar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(16, 12, 16, 12)
-            setBackgroundColor(0xFF0068FF.toInt())
-        }
-
-        val btnReload = Button(this).apply {
-            text = "Tải lại"
-            textSize = 12f
-            setOnClickListener { WebViewHolder.reload() }
-        }
-
-        val btnZoom = Button(this).apply {
-            text = "Thu phóng"
-            textSize = 12f
-            setOnClickListener {
-                currentScale = (currentScale + 1) % 3
-                when (currentScale) {
-                    0 -> {
-                        webView?.setInitialScale(0)
-                        Toast.makeText(this@MainActivity, "Tỷ lệ: Tự động", Toast.LENGTH_SHORT).show()
-                    }
-                    1 -> {
-                        webView?.setInitialScale(75)
-                        Toast.makeText(this@MainActivity, "Tỷ lệ: 75%", Toast.LENGTH_SHORT).show()
-                    }
-                    2 -> {
-                        webView?.setInitialScale(100)
-                        Toast.makeText(this@MainActivity, "Tỷ lệ: 100%", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                WebViewHolder.reload()
-            }
-        }
-
-        val btnBattery = Button(this).apply {
-            text = "Chạy ngầm"
-            textSize = 12f
-            setOnClickListener { requestIgnoreBatteryOptimization() }
-        }
-
-        val btnHide = Button(this).apply {
-            text = "Ẩn thanh"
-            textSize = 12f
-            setOnClickListener {
-                toolbar.visibility = View.GONE
-                Toast.makeText(this@MainActivity, "Đã ẩn thanh công cụ (mở lại app để hiện)", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        toolbar.addView(btnReload)
-        toolbar.addView(btnZoom)
-        toolbar.addView(btnBattery)
-        toolbar.addView(btnHide)
-
         webContainer = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
             )
         }
 
-        root.addView(toolbar)
+        // Subtle floating 3-dot menu button so main screen looks like native Zalo Mobile
+        val pillBg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0x550068FF)
+        }
+
+        menuButton = ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_more)
+            setColorFilter(0xFFFFFFFF.toInt())
+            background = pillBg
+            contentDescription = "Tùy chọn"
+            setPadding(18, 18, 18, 18)
+            val lp = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            ).apply {
+                setMargins(0, 0, 28, 160)
+            }
+            layoutParams = lp
+            setOnClickListener { showQuickMenu(it) }
+        }
+
         root.addView(webContainer)
+        root.addView(menuButton)
         setContentView(root)
 
         requestNotificationPermission()
@@ -152,10 +121,49 @@ class MainActivity : AppCompatActivity() {
                 if (wv != null && wv.canGoBack()) {
                     wv.goBack()
                 } else {
+                    WebViewHolder.dispatchEscapeKey()
                     moveTaskToBack(true)
                 }
             }
         })
+    }
+
+    private fun showQuickMenu(anchor: View) {
+        val popup = PopupMenu(this, anchor)
+        popup.menu.add(0, 1, 0, "Tải lại trang")
+        popup.menu.add(0, 2, 1, "Đổi tỷ lệ thu phóng")
+        popup.menu.add(0, 3, 2, "Cấp quyền chạy ngầm (Pin)")
+        popup.menu.add(0, 4, 3, "Ẩn nút menu này")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> WebViewHolder.reload()
+                2 -> {
+                    currentScale = (currentScale + 1) % 3
+                    when (currentScale) {
+                        0 -> {
+                            webView?.setInitialScale(0)
+                            Toast.makeText(this, "Tỷ lệ: Tự động", Toast.LENGTH_SHORT).show()
+                        }
+                        1 -> {
+                            webView?.setInitialScale(85)
+                            Toast.makeText(this, "Tỷ lệ: 85%", Toast.LENGTH_SHORT).show()
+                        }
+                        2 -> {
+                            webView?.setInitialScale(100)
+                            Toast.makeText(this, "Tỷ lệ: 100%", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    WebViewHolder.reload()
+                }
+                3 -> requestIgnoreBatteryOptimization()
+                4 -> {
+                    menuButton.visibility = View.GONE
+                    Toast.makeText(this, "Đã ẩn nút menu (mở lại app để hiện)", Toast.LENGTH_SHORT).show()
+                }
+            }
+            true
+        }
+        popup.show()
     }
 
     override fun onStart() {
@@ -201,7 +209,7 @@ class MainActivity : AppCompatActivity() {
             }
             startActivity(intent)
         } else {
-            Toast.makeText(this, "Đã tắt tối ưu pin cho ứng dụng", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Đã tắt tối ưu pin cho Gia Nô", Toast.LENGTH_SHORT).show()
         }
     }
 }

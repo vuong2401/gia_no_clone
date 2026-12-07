@@ -25,83 +25,114 @@ object WebViewHolder {
 
     private const val SPOOF_AND_NOTIFY_JS = """
         (function() {
-            if (window.__zaloWebSpoofed) return;
-            window.__zaloWebSpoofed = true;
+            if (!window.__zaloWebSpoofed) {
+                window.__zaloWebSpoofed = true;
 
-            try {
-                Object.defineProperty(navigator, 'platform', {
-                    get: function() { return 'Win32'; },
-                    configurable: true
-                });
-                Object.defineProperty(navigator, 'maxTouchPoints', {
-                    get: function() { return 0; },
-                    configurable: true
-                });
-                Object.defineProperty(navigator, 'userAgentData', {
-                    get: function() {
-                        return {
-                            brands: [
-                                { brand: 'Google Chrome', version: '131' },
-                                { brand: 'Chromium', version: '131' },
-                                { brand: 'Not_A Brand', version: '24' }
-                            ],
-                            mobile: false,
-                            platform: 'Windows',
-                            getHighEntropyValues: function(hints) {
-                                return Promise.resolve({
-                                    platform: 'Windows',
-                                    platformVersion: '15.0.0',
-                                    architecture: 'x86',
-                                    bitness: '64',
-                                    model: '',
-                                    uaFullVersion: '131.0.0.0',
-                                    mobile: false
-                                });
+                try {
+                    Object.defineProperty(navigator, 'platform', {
+                        get: function() { return 'Win32'; },
+                        configurable: true
+                    });
+                    Object.defineProperty(navigator, 'maxTouchPoints', {
+                        get: function() { return 0; },
+                        configurable: true
+                    });
+                    Object.defineProperty(navigator, 'userAgentData', {
+                        get: function() {
+                            return {
+                                brands: [
+                                    { brand: 'Google Chrome', version: '131' },
+                                    { brand: 'Chromium', version: '131' },
+                                    { brand: 'Not_A Brand', version: '24' }
+                                ],
+                                mobile: false,
+                                platform: 'Windows',
+                                getHighEntropyValues: function(hints) {
+                                    return Promise.resolve({
+                                        platform: 'Windows',
+                                        platformVersion: '15.0.0',
+                                        architecture: 'x86',
+                                        bitness: '64',
+                                        model: '',
+                                        uaFullVersion: '131.0.0.0',
+                                        mobile: false
+                                    });
+                                }
+                            };
+                        },
+                        configurable: true
+                    });
+                } catch (e) {}
+
+                try {
+                    function FakeNotification(title, options) {
+                        this.title = title || 'Gia Nô';
+                        this.body = (options && options.body) ? options.body : '';
+                        this.onclick = null;
+                        this.onclose = null;
+                        this.onerror = null;
+                        this.onshow = null;
+                        try {
+                            if (window.ZaloBridge) {
+                                window.ZaloBridge.onWebNotification(String(this.title), String(this.body));
                             }
-                        };
-                    },
-                    configurable: true
-                });
-            } catch (e) {}
+                        } catch (err) {}
+                    }
+                    FakeNotification.permission = 'granted';
+                    FakeNotification.requestPermission = function(cb) {
+                        if (typeof cb === 'function') cb('granted');
+                        return Promise.resolve('granted');
+                    };
+                    FakeNotification.maxActions = 2;
+                    window.Notification = FakeNotification;
+                } catch (e) {}
 
-            // Override Web Notification API so Zalo Web sends notifications to AndroidBridge
-            try {
-                function FakeNotification(title, options) {
-                    this.title = title || 'Zalo';
-                    this.body = (options && options.body) ? options.body : '';
-                    this.onclick = null;
-                    this.onclose = null;
-                    this.onerror = null;
-                    this.onshow = null;
-                    try {
-                        if (window.ZaloBridge) {
-                            window.ZaloBridge.onWebNotification(String(this.title), String(this.body));
+                try {
+                    var lastTitle = document.title;
+                    setInterval(function() {
+                        if (document.title !== lastTitle) {
+                            var newTitle = document.title;
+                            lastTitle = newTitle;
+                            var match = /^\((\d+)\)/.exec(newTitle);
+                            if (match && window.ZaloBridge) {
+                                window.ZaloBridge.onTitleBadge(parseInt(match[1], 10), newTitle);
+                            }
                         }
-                    } catch (err) {}
-                }
-                FakeNotification.permission = 'granted';
-                FakeNotification.requestPermission = function(cb) {
-                    if (typeof cb === 'function') cb('granted');
-                    return Promise.resolve('granted');
-                };
-                FakeNotification.maxActions = 2;
-                window.Notification = FakeNotification;
-            } catch (e) {}
+                    }, 1500);
+                } catch (e) {}
+            }
 
-            // Fallback: watch document.title for unread badge e.g. "(1) Zalo"
-            try {
-                var lastTitle = document.title;
-                setInterval(function() {
-                    if (document.title !== lastTitle) {
-                        var newTitle = document.title;
-                        lastTitle = newTitle;
-                        var match = /^\((\d+)\)/.exec(newTitle);
-                        if (match && window.ZaloBridge) {
-                            window.ZaloBridge.onTitleBadge(parseInt(match[1], 10), newTitle);
+            // Inject mobile-friendly CSS styling
+            function applyMobileStyle() {
+                if (!document.head || document.getElementById('__giano_mobile_css')) return;
+                var style = document.createElement('style');
+                style.id = '__giano_mobile_css';
+                style.textContent = `
+                    html, body {
+                        overscroll-behavior-y: contain !important;
+                        -webkit-tap-highlight-color: transparent !important;
+                    }
+                    ::-webkit-scrollbar {
+                        width: 0px !important;
+                        height: 0px !important;
+                        display: none !important;
+                    }
+                    /* Slim down left navigation rail on narrow mobile screens */
+                    @media (max-width: 600px) {
+                        #main-tab, nav[class*="nav"] {
+                            width: 52px !important;
+                            min-width: 52px !important;
                         }
                     }
-                }, 1500);
-            } catch (e) {}
+                `;
+                document.head.appendChild(style);
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', applyMobileStyle);
+            } else {
+                applyMobileStyle();
+            }
         })();
     """
 
@@ -166,11 +197,6 @@ object WebViewHolder {
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    val uri = request?.url ?: return false
-                    val host = uri.host ?: return false
-                    if (host.endsWith("zalo.me") || host.endsWith("zaloapp.com") || host.endsWith("zadn.vn")) {
-                        return false
-                    }
                     return false
                 }
             }
@@ -227,6 +253,13 @@ object WebViewHolder {
         webView?.reload()
     }
 
+    fun dispatchEscapeKey() {
+        webView?.evaluateJavascript(
+            "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true}));",
+            null
+        )
+    }
+
     private class ZaloJsBridge(private val appContext: Context) {
         @JavascriptInterface
         fun onWebNotification(title: String, body: String) {
@@ -242,11 +275,10 @@ object WebViewHolder {
                 return
             }
             val now = System.currentTimeMillis()
-            // Only use badge fallback if Web Notification wasn't just fired within 2 seconds
             if (count > lastBadgeCount && (now - lastNotifyTimestamp) > 2000L) {
                 NotificationHelper.showMessageNotification(
                     appContext,
-                    "Zalo Web ($count tin chưa đọc)",
+                    "Gia Nô ($count tin chưa đọc)",
                     "Mở ứng dụng để xem tin nhắn mới"
                 )
             }
