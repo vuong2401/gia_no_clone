@@ -48,3 +48,29 @@ jobs:
           tag_name: v${{ env.V_NAME }}
           name: Gia Nô v${{ env.V_NAME }}
           files: app/build/outputs/apk/debug/${{ env.APK_NAME }}
+
+      - name: Send APK to Telegram
+        if: success()
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument" \
+            -F "chat_id=${CHAT_ID}" \
+            -F "document=@app/build/outputs/apk/debug/${APK_NAME}" \
+            --form-string "caption=✅ Đã build xong Gia Nô v${V_NAME}
+          📝 Commit: ${COMMIT_MSG}"
+
+      - name: Notify Failure on Telegram
+        if: failure()
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT_ID}" \
+            --data-urlencode "text=❌ Build thất bại (Run #${{ github.run_number }})
+          📝 Commit: ${COMMIT_MSG}
+          🔗 Log: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
