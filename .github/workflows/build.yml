@@ -49,18 +49,22 @@ jobs:
           name: Gia Nô v${{ env.V_NAME }}
           files: app/build/outputs/apk/debug/${{ env.APK_NAME }}
 
-      - name: Send APK to Telegram
+      s- name: Send APK to Telegram
         if: success()
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
-          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument" \
+          if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then
+            echo "Thieu TELEGRAM_BOT_TOKEN hoac TELEGRAM_CHAT_ID trong GitHub Secrets!"
+            exit 1
+          fi
+          curl --fail-with-body -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument" \
             -F "chat_id=${CHAT_ID}" \
             -F "document=@app/build/outputs/apk/debug/${APK_NAME}" \
-            --form-string "caption=✅ Đã build xong Gia Nô v${V_NAME}
-          📝 Commit: ${COMMIT_MSG}"
+            --form-string "caption=✅ Build xong Gia Nô v${V_NAME}
+          📝 Commit: ${COMMIT_MSG:-Manual build}"
 
       - name: Notify Failure on Telegram
         if: failure()
