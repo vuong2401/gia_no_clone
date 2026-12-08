@@ -296,6 +296,16 @@ object WebViewHolder {
                         setTimeout(function() {
                             enterChatMode();
                         }, 160);
+                        return;
+                    }
+
+                    // Fallback: opening a friend/group chat from inside Contacts detail pane
+                    if (cols.detail && cols.detail.contains(target)) {
+                        setTimeout(function() {
+                            if (document.querySelector('#richInput, #chatInput, #messageView')) {
+                                enterChatMode();
+                            }
+                        }, 180);
                     }
                 }, true);
             }
