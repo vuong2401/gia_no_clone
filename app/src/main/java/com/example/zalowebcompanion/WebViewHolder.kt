@@ -27,7 +27,7 @@ object WebViewHolder {
         (function() {
             if (!window.__zaloWebSpoofed) {
                 window.__zaloWebSpoofed = true;
-                window.__gianoZoomFactor = 1.0;
+                window.__gianoZoomFactor = 0.8;
 
                 try {
                     Object.defineProperty(navigator, 'platform', {
@@ -36,7 +36,7 @@ object WebViewHolder {
                     });
                     Object.defineProperty(navigator, 'maxTouchPoints', {
                         get: function() { return 0; },
-                        configurable true
+                        configurable: true
                     });
                     Object.defineProperty(navigator, 'userAgentData', {
                         get: function() {
@@ -106,32 +106,20 @@ object WebViewHolder {
             function syncZoomBounds() {
                 try {
                     if (location.hostname.indexOf('id.zalo.me') !== -1) return;
-                    var z = window.__gianoZoomFactor || 1.0;
+                    var z = window.__gianoZoomFactor || 0.8;
+                    document.documentElement.style.zoom = String(z);
+                    var ew = Math.round(window.innerWidth / z);
+                    var eh = Math.round(window.innerHeight / z);
+                    document.documentElement.style.setProperty('width', ew + 'px', 'important');
+                    document.documentElement.style.setProperty('height', eh + 'px', 'important');
+                    if (document.body) {
+                        document.body.style.setProperty('width', ew + 'px', 'important');
+                        document.body.style.setProperty('height', eh + 'px', 'important');
+                    }
                     var detailEl = document.querySelector('main, .contact-pages.page-container');
-                    if (z !== 1.0) {
-                        var ew = Math.round(window.innerWidth / z);
-                        var eh = Math.round(window.innerHeight / z);
-                        document.documentElement.style.setProperty('width', ew + 'px', 'important');
-                        document.documentElement.style.setProperty('height', eh + 'px', 'important');
-                        if (document.body) {
-                            document.body.style.setProperty('width', ew + 'px', 'important');
-                            document.body.style.setProperty('height', eh + 'px', 'important');
-                        }
-                        if (detailEl) {
-                            detailEl.style.setProperty('width', ew + 'px', 'important');
-                            detailEl.style.setProperty('height', eh + 'px', 'important');
-                        }
-                    } else {
-                        document.documentElement.style.removeProperty('width');
-                        document.documentElement.style.removeProperty('height');
-                        if (document.body) {
-                            document.body.style.removeProperty('width');
-                            document.body.style.removeProperty('height');
-                        }
-                        if (detailEl) {
-                            detailEl.style.removeProperty('width');
-                            detailEl.style.removeProperty('height');
-                        }
+                    if (detailEl) {
+                        detailEl.style.setProperty('width', ew + 'px', 'important');
+                        detailEl.style.setProperty('height', eh + 'px', 'important');
                     }
                 } catch (e) {}
             }
@@ -140,14 +128,6 @@ object WebViewHolder {
                 window.__gianoResizeHooked = true;
                 window.addEventListener('resize', syncZoomBounds);
             }
-
-            window.__gianoApplyZoom = function(percent) {
-                if (location.hostname.indexOf('id.zalo.me') !== -1) return;
-                var z = percent / 100.0;
-                window.__gianoZoomFactor = z;
-                document.documentElement.style.zoom = String(z);
-                syncZoomBounds();
-            };
 
             window.__gianoExitChat = function() {
                 var detailRoot = document.querySelector('main, .contact-pages.page-container');
@@ -215,8 +195,6 @@ object WebViewHolder {
                     } else {
                         style.textContent = `
                             html, body {
-                                width: 100% !important;
-                                height: 100% !important;
                                 margin: 0 !important;
                                 padding: 0 !important;
                                 overflow-x: hidden !important;
@@ -256,8 +234,6 @@ object WebViewHolder {
                                 left: 0 !important;
                                 right: 0 !important;
                                 bottom: 0 !important;
-                                width: 100% !important;
-                                height: 100% !important;
                                 min-width: 0 !important;
                                 max-width: none !important;
                                 z-index: 10 !important;
@@ -267,13 +243,12 @@ object WebViewHolder {
                     document.head.appendChild(style);
                 }
 
-                setTimeout(function() {
-                    if (isLoginPage) {
-                        fitLoginPage();
-                    } else {
-                        syncZoomBounds();
-                    }
-                }, 250);
+                if (isLoginPage) {
+                    setTimeout(fitLoginPage, 250);
+                } else {
+                    syncZoomBounds();
+                    setTimeout(syncZoomBounds, 250);
+                }
             }
 
             if (document.readyState === 'loading') {
@@ -418,13 +393,6 @@ object WebViewHolder {
     fun reload() {
         isInitialPageLoaded = false
         webView?.reload()
-    }
-
-    fun setCssZoom(percent: Int) {
-        webView?.evaluateJavascript(
-            "if (window.__gianoApplyZoom) { window.__gianoApplyZoom($percent); }",
-            null
-        )
     }
 
     fun handleBack(onNotHandled: () -> Unit) {

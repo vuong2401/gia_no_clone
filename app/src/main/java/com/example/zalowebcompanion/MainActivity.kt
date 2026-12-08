@@ -39,7 +39,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var menuButton: ImageButton
     private var webView: WebView? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private var currentZoomIndex = 0 // 0 = 100%, 1 = 90%, 2 = 80%
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -192,27 +191,16 @@ class MainActivity : AppCompatActivity() {
     private fun showQuickMenu(anchor: View) {
         val popup = PopupMenu(this, anchor)
         popup.menu.add(0, 1, 0, "Tải lại trang")
-        popup.menu.add(0, 2, 1, "Đổi tỷ lệ thu phóng (100% / 90% / 80%)")
-        popup.menu.add(0, 3, 2, "Cấp quyền chạy ngầm (Pin)")
-        popup.menu.add(0, 4, 3, "Ẩn nút menu này")
+        popup.menu.add(0, 2, 1, "Cấp quyền chạy ngầm (Pin)")
+        popup.menu.add(0, 3, 2, "Ẩn nút menu này")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> {
                     loadingOverlay.visibility = View.VISIBLE
                     WebViewHolder.reload()
                 }
-                2 -> {
-                    currentZoomIndex = (currentZoomIndex + 1) % 3
-                    val zoomPercent = when (currentZoomIndex) {
-                        0 -> 100
-                        1 -> 90
-                        else -> 80
-                    }
-                    WebViewHolder.setCssZoom(zoomPercent)
-                    Toast.makeText(this, "Tỷ lệ: $zoomPercent%", Toast.LENGTH_SHORT).show()
-                }
-                3 -> requestIgnoreBatteryOptimization()
-                4 -> {
+                2 -> requestIgnoreBatteryOptimization()
+                3 -> {
                     menuButton.visibility = View.GONE
                     Toast.makeText(this, "Đã ẩn nút menu (mở lại app để hiện)", Toast.LENGTH_SHORT).show()
                 }
