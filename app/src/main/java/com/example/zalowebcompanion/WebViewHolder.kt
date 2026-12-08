@@ -36,7 +36,7 @@ object WebViewHolder {
                     });
                     Object.defineProperty(navigator, 'maxTouchPoints', {
                         get: function() { return 0; },
-                        configurable: true
+                        configurable true
                     });
                     Object.defineProperty(navigator, 'userAgentData', {
                         get: function() {
@@ -107,6 +107,7 @@ object WebViewHolder {
                 try {
                     if (location.hostname.indexOf('id.zalo.me') !== -1) return;
                     var z = window.__gianoZoomFactor || 1.0;
+                    var detailEl = document.querySelector('main, .contact-pages.page-container');
                     if (z !== 1.0) {
                         var ew = Math.round(window.innerWidth / z);
                         var eh = Math.round(window.innerHeight / z);
@@ -116,6 +117,10 @@ object WebViewHolder {
                             document.body.style.setProperty('width', ew + 'px', 'important');
                             document.body.style.setProperty('height', eh + 'px', 'important');
                         }
+                        if (detailEl) {
+                            detailEl.style.setProperty('width', ew + 'px', 'important');
+                            detailEl.style.setProperty('height', eh + 'px', 'important');
+                        }
                     } else {
                         document.documentElement.style.removeProperty('width');
                         document.documentElement.style.removeProperty('height');
@@ -123,8 +128,17 @@ object WebViewHolder {
                             document.body.style.removeProperty('width');
                             document.body.style.removeProperty('height');
                         }
+                        if (detailEl) {
+                            detailEl.style.removeProperty('width');
+                            detailEl.style.removeProperty('height');
+                        }
                     }
                 } catch (e) {}
+            }
+
+            if (!window.__gianoResizeHooked) {
+                window.__gianoResizeHooked = true;
+                window.addEventListener('resize', syncZoomBounds);
             }
 
             window.__gianoApplyZoom = function(percent) {
@@ -219,6 +233,7 @@ object WebViewHolder {
                                 width: 100% !important;
                                 max-width: 100% !important;
                                 min-width: 0 !important;
+                                z-index: 1 !important;
                             }
                             nav#sidebarNav > #main-tab {
                                 width: 56px !important;
@@ -231,6 +246,9 @@ object WebViewHolder {
                                 min-width: 0 !important;
                                 max-width: none !important;
                                 flex: 1 1 0% !important;
+                            }
+                            body:has(main, .contact-pages.page-container) nav#sidebarNav {
+                                display: none !important;
                             }
                             main, .contact-pages.page-container {
                                 position: fixed !important;
