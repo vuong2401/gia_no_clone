@@ -53,8 +53,16 @@ class MainActivity : AppCompatActivity() {
             val callback = filePathCallback
             filePathCallback = null
             if (callback == null) return@registerForActivityResult
-            val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-            callback.onReceiveValue(uris)
+
+            val data = result.data
+            val clipData = data?.clipData
+            if (result.resultCode == RESULT_OK && clipData != null && clipData.itemCount > 0) {
+                val uris = Array(clipData.itemCount) { i -> clipData.getItemAt(i).uri }
+                callback.onReceiveValue(uris)
+            } else {
+                val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
+                callback.onReceiveValue(uris)
+            }
         }
 
     @SuppressLint("SetTextI18n")
@@ -159,6 +167,9 @@ class MainActivity : AppCompatActivity() {
             val intent = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
+            }
+            if (params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
             try {
                 fileChooserLauncher.launch(intent)

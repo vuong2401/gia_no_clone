@@ -242,7 +242,7 @@ object WebViewHolder {
                                 height: 100% !important;
                                 min-width: 0 !important;
                                 max-width: none !important;
-                                z-index: 500 !important;
+                                z-index: 10 !important;
                             }
                         `;
                     }
