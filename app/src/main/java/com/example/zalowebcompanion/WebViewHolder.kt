@@ -128,13 +128,13 @@ object WebViewHolder {
             }
 
             window.__gianoApplyZoom = function(percent) {
+                if (location.hostname.indexOf('id.zalo.me') !== -1) return;
                 var z = percent / 100.0;
                 window.__gianoZoomFactor = z;
                 document.documentElement.style.zoom = String(z);
                 syncZoomBounds();
             };
 
-            // Trigger Zalo's own '<' back button when Android Back is pressed inside chat or contacts sub-page
             window.__gianoExitChat = function() {
                 var detailRoot = document.querySelector('main, .contact-pages.page-container');
                 if (!detailRoot) return false;
@@ -148,6 +148,21 @@ object WebViewHolder {
                 }
                 return false;
             };
+
+            function fitLoginPage() {
+                try {
+                    var iw = window.innerWidth;
+                    if (iw > 0 && iw < 520) {
+                        var scale = Math.min(1.0, (iw - 12) / 500.0);
+                        document.documentElement.style.zoom = scale.toFixed(3);
+                        var ew = Math.round(iw / scale);
+                        document.documentElement.style.setProperty('width', ew + 'px', 'important');
+                        if (document.body) {
+                            document.body.style.setProperty('width', ew + 'px', 'important');
+                        }
+                    }
+                } catch (e) {}
+            }
 
             function ensureViewportAndCss() {
                 if (!document.head) return;
@@ -168,25 +183,14 @@ object WebViewHolder {
                     if (isLoginPage) {
                         style.textContent = `
                             html, body {
-                                width: 100vw !important;
-                                max-width: 100vw !important;
-                                min-width: 0 !important;
                                 margin: 0 !important;
                                 padding: 0 !important;
                                 overflow-x: hidden !important;
                                 background-color: #E8F3FF !important;
                             }
-                            .wrapper-page, .zLogin-layout, .body, .content, .card, .qr-container {
-                                width: 100% !important;
-                                max-width: calc(100vw - 24px) !important;
-                                min-width: 0 !important;
-                                box-sizing: border-box !important;
+                            .wrapper-page, .zLogin-layout {
                                 margin-left: auto !important;
                                 margin-right: auto !important;
-                            }
-                            .body, .content, .card {
-                                padding-left: 12px !important;
-                                padding-right: 12px !important;
                             }
                             ::-webkit-scrollbar {
                                 width: 0px !important;
@@ -211,7 +215,6 @@ object WebViewHolder {
                                 height: 0px !important;
                                 display: none !important;
                             }
-                            /* Fill 100% width in Zalo's native compact-mode */
                             nav#sidebarNav {
                                 width: 100% !important;
                                 max-width: 100% !important;
@@ -229,7 +232,6 @@ object WebViewHolder {
                                 max-width: none !important;
                                 flex: 1 1 0% !important;
                             }
-                            /* Full-screen overlay for active chat (main) and contacts sub-pages */
                             main, .contact-pages.page-container {
                                 position: fixed !important;
                                 top: 0 !important;
@@ -249,15 +251,11 @@ object WebViewHolder {
 
                 setTimeout(function() {
                     if (isLoginPage) {
-                        var sw = document.documentElement.scrollWidth;
-                        var iw = window.innerWidth;
-                        if (sw > iw + 2) {
-                            document.documentElement.style.zoom = (iw / sw).toFixed(3);
-                        }
+                        fitLoginPage();
                     } else {
                         syncZoomBounds();
                     }
-                }, 300);
+                }, 250);
             }
 
             if (document.readyState === 'loading') {
