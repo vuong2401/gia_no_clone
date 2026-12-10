@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var menuButton: ImageButton
     private var webView: WebView? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var wasImeVisible = false
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -89,6 +90,13 @@ class MainActivity : AppCompatActivity() {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
             )
             view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+
+            val imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime())
+            if (wasImeVisible && !imeVisible && WebViewHolder.shouldKeepKeyboardOpenAfterEmoji()) {
+                WebViewHolder.restoreKeyboardFocus()
+            }
+            wasImeVisible = imeVisible
+
             windowInsets
         }
 

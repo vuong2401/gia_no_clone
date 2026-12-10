@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -143,27 +144,49 @@ object WebViewHolder {
                     }
 
                     function ensureEditableFocusAndCaret() {
-                        if (!activeEditable || !activeEditable.isConnected) return;
+                        var target = (activeEditable && activeEditable.isConnected)
+                            ? activeEditable
+                            : document.querySelector('#richInput, [contenteditable="true"]');
+                        if (!target) return;
                         if (Date.now() - lastOutsideTapTime < 350) return;
-                        if (document.activeElement !== activeEditable) {
-                            try { activeEditable.focus({ preventScroll: true }); } catch (err) {}
+                        if (document.activeElement !== target) {
+                            try { target.focus({ preventScroll: true }); } catch (err) {}
                         }
                         try {
                             var sel = window.getSelection();
                             if (sel && sel.rangeCount === 0) {
                                 var range = document.createRange();
-                                range.selectNodeContents(activeEditable);
+                                range.selectNodeContents(target);
                                 range.collapse(false);
                                 sel.addRange(range);
                             }
                         } catch (err) {}
                     }
 
+                    window.__gianoRefocusInput = function() {
+                        var target = (activeEditable && activeEditable.isConnected)
+                            ? activeEditable
+                            : document.querySelector('#richInput, [contenteditable="true"]');
+                        if (!target) return false;
+                        try { target.focus({ preventScroll: true }); } catch (err) {}
+                        try {
+                            var sel = window.getSelection();
+                            if (sel) {
+                                var range = document.createRange();
+                                range.selectNodeContents(target);
+                                range.collapse(false);
+                                sel.removeAllRanges();
+                                sel.addRange(range);
+                            }
+                        } catch (err) {}
+                        return true;
+                    };
+
                     var origBlur = HTMLElement.prototype.blur;
                     HTMLElement.prototype.blur = function() {
                         if (
                             this === activeEditable &&
-                            (Date.now() - lastTypingTime < 500) &&
+                            (Date.now() - lastTypingTime < 600) &&
                             (Date.now() - lastOutsideTapTime > 350)
                         ) {
                             return;
@@ -171,13 +194,33 @@ object WebViewHolder {
                         return origBlur.apply(this, arguments);
                     };
 
+                    function hasEmojiNode(node) {
+                        if (!node || node.nodeType !== 1) return false;
+                        var tag = node.tagName;
+                        if (tag === 'IMG' || tag === 'SPAN') return true;
+                        return Boolean(node.querySelector && node.querySelector('img, span'));
+                    }
+
                     function attachEditObserver(el) {
                         if (editObserver) editObserver.disconnect();
                         if (!el || typeof MutationObserver === 'undefined') return;
-                        editObserver = new MutationObserver(function() {
-                            if (Date.now() - lastTypingTime < 500) {
-                                ensureEditableFocusAndCaret();
+                        editObserver = new MutationObserver(function(mutations) {
+                            if (Date.now() - lastTypingTime > 700) return;
+                            var insertedEmoji = false;
+                            for (var i = 0; i < mutations.length; i++) {
+                                var added = mutations[i].addedNodes;
+                                for (var j = 0; j < added.length; j++) {
+                                    if (hasEmojiNode(added[j])) {
+                                        insertedEmoji = true;
+                                        break;
+                                    }
+                                }
+                                if (insertedEmoji) break;
                             }
+                            if (insertedEmoji && window.ZaloBridge && window.ZaloBridge.onEmojiInsertedInInput) {
+                                window.ZaloBridge.onEmojiInsertedInInput();
+                            }
+                            ensureEditableFocusAndCaret();
                         });
                         editObserver.observe(el, { childList: true, subtree: true });
                     }
@@ -212,7 +255,7 @@ object WebViewHolder {
                         if (
                             activeEditable &&
                             e.target === activeEditable &&
-                            (Date.now() - lastTypingTime < 500) &&
+                            (Date.now() - lastTypingTime < 600) &&
                             (Date.now() - lastOutsideTapTime > 350)
                         ) {
                             ensureEditableFocusAndCaret();
@@ -392,11 +435,32 @@ object WebViewHolder {
     @Volatile
     var isInitialPageLoaded: Boolean = false
 
+    @Volatile
+    private var lastEmojiInsertTimestamp: Long = 0L
+
     var onLoadProgressChanged: ((Int) -> Unit)? = null
     var fileChooserHandler: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Boolean)? = null
 
     private var lastBadgeCount = 0
     private var lastNotifyTimestamp = 0L
+
+    fun shouldKeepKeyboardOpenAfterEmoji(): Boolean {
+        val elapsed = System.currentTimeMillis() - lastEmojiInsertTimestamp
+        return elapsed in 0..1200L
+    }
+
+    fun restoreKeyboardFocus() {
+        val wv = webView ?: return
+        lastEmojiInsertTimestamp = 0L
+        wv.postDelayed({
+            if (!isAppInForeground) return@postDelayed
+            wv.requestFocus()
+            wv.evaluateJavascript("window.__gianoRefocusInput && window.__gianoRefocusInput();") {
+                val imm = wv.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(wv, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }, 60L)
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun getOrCreate(context: Context): WebView {
@@ -554,6 +618,11 @@ object WebViewHolder {
     }
 
     private class ZaloJsBridge(private val appContext: Context) {
+        @JavascriptInterface
+        fun onEmojiInsertedInInput() {
+            lastEmojiInsertTimestamp = System.currentTimeMillis()
+        }
+
         @JavascriptInterface
         fun onWebNotification(title: String, body: String) {
             if (isAppInForeground) return
