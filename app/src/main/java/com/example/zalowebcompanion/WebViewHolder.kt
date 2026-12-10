@@ -3,6 +3,7 @@ package com.example.zalowebcompanion
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
@@ -12,16 +13,34 @@ import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.io.ByteArrayInputStream
 
 object WebViewHolder {
     private const val ZALO_WEB_URL = "https://chat.zalo.me/"
     private const val DESKTOP_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    private val BLOCKED_TRACKER_HOSTS = setOf(
+        "google-analytics.com",
+        "googletagmanager.com",
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "connect.facebook.net",
+        "sentry.io",
+        "sentry-cdn.com",
+        "hotjar.com",
+        "mixpanel.com",
+        "amplitude.com",
+        "segment.io",
+        "clarity.ms"
+    )
 
     private const val SPOOF_AND_NOTIFY_JS = """
         (function() {
@@ -99,7 +118,7 @@ object WebViewHolder {
                                 window.ZaloBridge.onTitleBadge(parseInt(match[1], 10), newTitle);
                             }
                         }
-                    }, 1500);
+                    }, 2000);
                 } catch (e) {}
             }
 
@@ -194,6 +213,11 @@ object WebViewHolder {
                         `;
                     } else {
                         style.textContent = `
+                            *, *::before, *::after {
+                                transition-duration: 0.01ms !important;
+                                animation-duration: 0.01ms !important;
+                                scroll-behavior: auto !important;
+                            }
                             html, body {
                                 margin: 0 !important;
                                 padding: 0 !important;
@@ -297,6 +321,9 @@ object WebViewHolder {
                 allowFileAccess = true
                 allowContentAccess = true
                 javaScriptCanOpenWindowsAutomatically = true
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    offscreenPreRaster = false
+                }
             }
 
             val cookieManager = CookieManager.getInstance()
@@ -314,6 +341,17 @@ object WebViewHolder {
             }
 
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val host = request?.url?.host?.lowercase()
+                    if (host != null && BLOCKED_TRACKER_HOSTS.any { host == it || host.endsWith(".$it") }) {
+                        return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     view?.evaluateJavascript(SPOOF_AND_NOTIFY_JS, null)
@@ -372,6 +410,7 @@ object WebViewHolder {
 
     fun attachToContainer(container: ViewGroup, context: Context): WebView {
         val wv = getOrCreate(context)
+        wv.onResume()
         if (wv.parent !== container) {
             (wv.parent as? ViewGroup)?.removeView(wv)
             container.addView(
@@ -387,6 +426,7 @@ object WebViewHolder {
 
     fun detachFromContainer() {
         val wv = webView ?: return
+        wv.onPause()
         (wv.parent as? ViewGroup)?.removeView(wv)
     }
 
