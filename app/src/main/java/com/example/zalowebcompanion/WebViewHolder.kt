@@ -1,6 +1,7 @@
 package com.example.zalowebcompanion
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -23,6 +24,7 @@ import android.widget.Toast
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
+import java.lang.ref.WeakReference
 
 object WebViewHolder {
     private const val ZALO_WEB_URL = "https://chat.zalo.me/"
@@ -321,6 +323,7 @@ object WebViewHolder {
 
     @SuppressLint("StaticFieldLeak")
     private var webView: WebView? = null
+    private var hostActivityRef: WeakReference<Activity>? = null
 
     @Volatile
     var isAppInForeground: Boolean = false
@@ -333,59 +336,95 @@ object WebViewHolder {
 
     private var lastBadgeCount = 0
     private var lastNotifyTimestamp = 0L
+    private var lastExternalUrl: String? = null
+    private var lastExternalLaunchTime = 0L
 
-    private fun openExternalUrl(context: Context, url: String) {
+    private fun openExternalUrl(fallbackContext: Context, url: String) {
+        val now = System.currentTimeMillis()
+        if (url == lastExternalUrl && (now - lastExternalLaunchTime) < 800L) {
+            return
+        }
+        lastExternalUrl = url
+        lastExternalLaunchTime = now
+
         val uri = Uri.parse(url)
         val scheme = uri.scheme?.lowercase() ?: return
         if (scheme == "blob" || scheme == "data" || scheme == "javascript" || scheme == "about") {
             return
         }
-        try {
-            val intent = if (scheme == "intent") {
-                Intent.parseUri(url, Intent.URI_INTENT_SCHEME).apply {
+
+        val launchContext: Context = hostActivityRef?.get() ?: fallbackContext
+
+        if (scheme == "intent") {
+            try {
+                val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-            } else {
-                Intent(Intent.ACTION_VIEW, uri).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            }
-            context.startActivity(intent)
-        } catch (e: ActivityNotFoundException) {
-            val fallbackUrl = if (scheme == "intent") {
-                try {
+                launchContext.startActivity(intent)
+                return
+            } catch (_: Exception) {
+                val fallbackUrl = try {
                     Intent.parseUri(url, Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url")
                 } catch (_: Exception) {
                     null
                 }
-            } else {
-                url
-            }
-            if (!fallbackUrl.isNullOrBlank()) {
-                try {
-                    val chromeIntent = Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)).apply {
-                        setPackage("com.android.chrome")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(chromeIntent)
+                if (!fallbackUrl.isNullOrBlank()) {
+                    openInChromeOrBrowser(launchContext, Uri.parse(fallbackUrl))
                     return
-                } catch (_: Exception) {
-                    try {
-                        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        context.startActivity(browserIntent)
-                        return
-                    } catch (_: Exception) {}
                 }
             }
-            Handler(Looper.getMainLooper()).post {
-                Toast.makeText(context, "Không tìm thấy ứng dụng để mở liên kết", Toast.LENGTH_SHORT).show()
+            showToast(launchContext, "Không tìm thấy ứng dụng để mở liên kết")
+            return
+        }
+
+        // 1. On Android 11+, try opening a native non-browser app directly (Facebook, TikTok, Drive, Excel, etc.)
+        if ((scheme == "http" || scheme == "https") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val nativeAppIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+                }
+                launchContext.startActivity(nativeAppIntent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                // No native app claims this URL; fall through to Chrome/browser
+            } catch (_: Exception) {
+                // Fall through to Chrome/browser
             }
+        }
+
+        // 2. Fallback: open in Chrome or default browser / scheme handler
+        openInChromeOrBrowser(launchContext, uri)
+    }
+
+    private fun openInChromeOrBrowser(context: Context, uri: Uri) {
+        val scheme = uri.scheme?.lowercase()
+        if (scheme == "http" || scheme == "https") {
+            try {
+                val chromeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    setPackage("com.android.chrome")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chromeIntent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Chrome not installed; try any default handler
+            } catch (_: Exception) {
+            }
+        }
+
+        try {
+            val genericIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(genericIntent)
         } catch (_: Exception) {
-            Handler(Looper.getMainLooper()).post {
-                Toast.makeText(context, "Không thể mở liên kết", Toast.LENGTH_SHORT).show()
-            }
+            showToast(context, "Không tìm thấy ứng dụng để mở liên kết")
+        }
+    }
+
+    private fun showToast(context: Context, msg: String) {
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(context.applicationContext, msg, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -534,6 +573,9 @@ object WebViewHolder {
     }
 
     fun attachToContainer(container: ViewGroup, context: Context): WebView {
+        if (context is Activity) {
+            hostActivityRef = WeakReference(context)
+        }
         val wv = getOrCreate(context)
         wv.onResume()
         if (wv.parent !== container) {
@@ -550,6 +592,7 @@ object WebViewHolder {
     }
 
     fun detachFromContainer() {
+        hostActivityRef = null
         val wv = webView ?: return
         wv.onPause()
         (wv.parent as? ViewGroup)?.removeView(wv)
