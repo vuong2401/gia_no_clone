@@ -120,6 +120,106 @@ object WebViewHolder {
                         }
                     }, 2000);
                 } catch (e) {}
+
+                // Keep soft keyboard open when Zalo replaces text emoticons (e.g. ":)") with emoji nodes
+                try {
+                    var activeEditable = null;
+                    var lastTypingTime = 0;
+                    var lastOutsideTapTime = 0;
+                    var editObserver = null;
+
+                    function isEditableEl(el) {
+                        if (!el || el.nodeType !== 1) return false;
+                        return el.id === 'richInput' || el.isContentEditable || el.getAttribute('contenteditable') === 'true';
+                    }
+
+                    function findEditableHost(node) {
+                        var cur = node && node.nodeType === 3 ? node.parentElement : node;
+                        while (cur && cur !== document.body) {
+                            if (isEditableEl(cur)) return cur;
+                            cur = cur.parentElement;
+                        }
+                        return null;
+                    }
+
+                    function ensureEditableFocusAndCaret() {
+                        if (!activeEditable || !activeEditable.isConnected) return;
+                        if (Date.now() - lastOutsideTapTime < 350) return;
+                        if (document.activeElement !== activeEditable) {
+                            try { activeEditable.focus({ preventScroll: true }); } catch (err) {}
+                        }
+                        try {
+                            var sel = window.getSelection();
+                            if (sel && sel.rangeCount === 0) {
+                                var range = document.createRange();
+                                range.selectNodeContents(activeEditable);
+                                range.collapse(false);
+                                sel.addRange(range);
+                            }
+                        } catch (err) {}
+                    }
+
+                    var origBlur = HTMLElement.prototype.blur;
+                    HTMLElement.prototype.blur = function() {
+                        if (
+                            this === activeEditable &&
+                            (Date.now() - lastTypingTime < 500) &&
+                            (Date.now() - lastOutsideTapTime > 350)
+                        ) {
+                            return;
+                        }
+                        return origBlur.apply(this, arguments);
+                    };
+
+                    function attachEditObserver(el) {
+                        if (editObserver) editObserver.disconnect();
+                        if (!el || typeof MutationObserver === 'undefined') return;
+                        editObserver = new MutationObserver(function() {
+                            if (Date.now() - lastTypingTime < 500) {
+                                ensureEditableFocusAndCaret();
+                            }
+                        });
+                        editObserver.observe(el, { childList: true, subtree: true });
+                    }
+
+                    document.addEventListener('pointerdown', function(e) {
+                        var host = findEditableHost(e.target);
+                        if (!host) {
+                            lastOutsideTapTime = Date.now();
+                        }
+                    }, true);
+
+                    document.addEventListener('focusin', function(e) {
+                        var host = findEditableHost(e.target);
+                        if (host) {
+                            activeEditable = host;
+                            attachEditObserver(host);
+                        }
+                    }, true);
+
+                    ['beforeinput', 'input', 'keydown'].forEach(function(evtName) {
+                        document.addEventListener(evtName, function(e) {
+                            if (evtName === 'keydown' && e.key === 'Enter' && !e.shiftKey) return;
+                            var host = findEditableHost(e.target);
+                            if (host) {
+                                activeEditable = host;
+                                lastTypingTime = Date.now();
+                            }
+                        }, true);
+                    });
+
+                    document.addEventListener('focusout', function(e) {
+                        if (
+                            activeEditable &&
+                            e.target === activeEditable &&
+                            (Date.now() - lastTypingTime < 500) &&
+                            (Date.now() - lastOutsideTapTime > 350)
+                        ) {
+                            ensureEditableFocusAndCaret();
+                            requestAnimationFrame(ensureEditableFocusAndCaret);
+                        }
+                    }, true);
+                } catch (e) {}
             }
 
             function syncZoomBounds() {
