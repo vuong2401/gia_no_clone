@@ -1,7 +1,9 @@
 package com.example.zalowebcompanion
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -17,6 +19,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
@@ -331,6 +334,61 @@ object WebViewHolder {
     private var lastBadgeCount = 0
     private var lastNotifyTimestamp = 0L
 
+    private fun openExternalUrl(context: Context, url: String) {
+        val uri = Uri.parse(url)
+        val scheme = uri.scheme?.lowercase() ?: return
+        if (scheme == "blob" || scheme == "data" || scheme == "javascript" || scheme == "about") {
+            return
+        }
+        try {
+            val intent = if (scheme == "intent") {
+                Intent.parseUri(url, Intent.URI_INTENT_SCHEME).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            } else {
+                Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            val fallbackUrl = if (scheme == "intent") {
+                try {
+                    Intent.parseUri(url, Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url")
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                url
+            }
+            if (!fallbackUrl.isNullOrBlank()) {
+                try {
+                    val chromeIntent = Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)).apply {
+                        setPackage("com.android.chrome")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(chromeIntent)
+                    return
+                } catch (_: Exception) {
+                    try {
+                        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(browserIntent)
+                        return
+                    } catch (_: Exception) {}
+                }
+            }
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(context, "Không tìm thấy ứng dụng để mở liên kết", Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Exception) {
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(context, "Không thể mở liên kết", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun getOrCreate(context: Context): WebView {
         webView?.let { return it }
@@ -373,6 +431,12 @@ object WebViewHolder {
                 )
             }
 
+            setDownloadListener { url, _, _, _, _ ->
+                if (!url.isNullOrBlank()) {
+                    openExternalUrl(appContext, url)
+                }
+            }
+
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
                     view: WebView?,
@@ -399,7 +463,35 @@ object WebViewHolder {
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    return false
+                    val uri = request?.url ?: return false
+                    val url = uri.toString()
+                    val scheme = uri.scheme?.lowercase() ?: return false
+
+                    if (scheme == "about" || scheme == "blob" || scheme == "data" || scheme == "javascript") {
+                        return false
+                    }
+
+                    if (scheme != "http" && scheme != "https") {
+                        openExternalUrl(appContext, url)
+                        return true
+                    }
+
+                    if (!request.isForMainFrame) {
+                        return false
+                    }
+
+                    val host = uri.host?.lowercase() ?: return false
+                    val isInternalZaloHost =
+                        host == "chat.zalo.me" ||
+                        host == "id.zalo.me" ||
+                        (host.endsWith(".zalo.me") && (host.startsWith("chat.") || host.startsWith("id.") || host.startsWith("login.") || host.startsWith("oauth.")))
+
+                    if (isInternalZaloHost) {
+                        return false
+                    }
+
+                    openExternalUrl(appContext, url)
+                    return true
                 }
             }
 
