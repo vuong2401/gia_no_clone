@@ -351,7 +351,14 @@ object WebViewHolder {
             }
         }
         val host = uri.host?.lowercase() ?: return false
-        return host == "play.google.com" || host == "app.xiaomi.com" || host == "global.app.mi.com"
+        return host == "play.google.com" ||
+            host == "apps.apple.com" ||
+            host == "app.xiaomi.com" ||
+            host == "global.app.mi.com" ||
+            host == "app.mi.com" ||
+            host == "m.app.mi.com" ||
+            host == "market.xiaomi.com" ||
+            host == "zhushou.xiaomi.com"
     }
 
     private fun openExternalUrl(fallbackContext: Context, url: String) {
@@ -534,6 +541,12 @@ object WebViewHolder {
 
                     if (isBlockedStoreOrZaloDeepLink(url, uri)) {
                         return true
+                    }
+
+                    val currentHost = view?.url?.let { Uri.parse(it).host?.lowercase() }.orEmpty()
+                    if (currentHost.contains("id.zalo.me")) {
+                        // Never launch external apps during QR/login flow
+                        return scheme != "http" && scheme != "https"
                     }
 
                     if (scheme != "http" && scheme != "https") {
