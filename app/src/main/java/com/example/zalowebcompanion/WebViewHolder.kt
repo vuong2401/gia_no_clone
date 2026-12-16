@@ -339,7 +339,31 @@ object WebViewHolder {
     private var lastExternalUrl: String? = null
     private var lastExternalLaunchTime = 0L
 
+    private fun isBlockedStoreOrZaloDeepLink(url: String, uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme == "market" || scheme == "mimarket" || scheme == "zalo") {
+            return true
+        }
+        if (scheme == "intent") {
+            val lower = url.lowercase()
+            if (lower.contains("com.zing.zalo") || lower.contains("com.xiaomi.market") || lower.contains("market://")) {
+                return true
+            }
+        }
+        val host = uri.host?.lowercase() ?: return false
+        return host == "play.google.com" || host == "app.xiaomi.com" || host == "global.app.mi.com"
+    }
+
     private fun openExternalUrl(fallbackContext: Context, url: String) {
+        val uri = Uri.parse(url)
+        val scheme = uri.scheme?.lowercase() ?: return
+        if (scheme == "blob" || scheme == "data" || scheme == "javascript" || scheme == "about") {
+            return
+        }
+        if (isBlockedStoreOrZaloDeepLink(url, uri)) {
+            return
+        }
+
         val now = System.currentTimeMillis()
         if (url == lastExternalUrl && (now - lastExternalLaunchTime) < 800L) {
             return
@@ -347,18 +371,16 @@ object WebViewHolder {
         lastExternalUrl = url
         lastExternalLaunchTime = now
 
-        val uri = Uri.parse(url)
-        val scheme = uri.scheme?.lowercase() ?: return
-        if (scheme == "blob" || scheme == "data" || scheme == "javascript" || scheme == "about") {
-            return
-        }
-
         val launchContext: Context = hostActivityRef?.get() ?: fallbackContext
 
         if (scheme == "intent") {
             try {
                 val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val pkg = intent.`package`?.lowercase()
+                if (pkg == "com.zing.zalo" || pkg == "com.xiaomi.market") {
+                    return
                 }
                 launchContext.startActivity(intent)
                 return
@@ -510,6 +532,10 @@ object WebViewHolder {
                         return false
                     }
 
+                    if (isBlockedStoreOrZaloDeepLink(url, uri)) {
+                        return true
+                    }
+
                     if (scheme != "http" && scheme != "https") {
                         openExternalUrl(appContext, url)
                         return true
@@ -523,7 +549,17 @@ object WebViewHolder {
                     val isInternalZaloHost =
                         host == "chat.zalo.me" ||
                         host == "id.zalo.me" ||
-                        (host.endsWith(".zalo.me") && (host.startsWith("chat.") || host.startsWith("id.") || host.startsWith("login.") || host.startsWith("oauth.")))
+                        host == "zaloapp.com" ||
+                        host.endsWith(".zaloapp.com") ||
+                        (host.endsWith(".zalo.me") && (
+                            host.startsWith("chat.") ||
+                            host.startsWith("id.") ||
+                            host.startsWith("login.") ||
+                            host.startsWith("oauth.") ||
+                            host.startsWith("sso.") ||
+                            host.startsWith("auth.") ||
+                            host.startsWith("accounts.")
+                        ))
 
                     if (isInternalZaloHost) {
                         return false
